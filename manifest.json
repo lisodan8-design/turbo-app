@@ -1,0 +1,17 @@
+{
+  "name": "Campaña Turbo 2027",
+  "short_name": "Turbo 2027",
+  "description": "Registro y seguimiento del equipo de la campaña a la Alcaldía de Turbo 2027.",
+  "lang": "es-CO",
+  "id": "./",
+  "start_url": "./#inicio",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8f8f8",
+  "theme_color": "#111111",
+  "icons": [
+    { "src": "iconos/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "iconos/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "iconos/icono-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

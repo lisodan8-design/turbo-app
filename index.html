@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#111111">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Turbo 2027">
+  <title>Campaña Turbo 2027</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="iconos/icono-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">
+  <link rel="preload" href="fuentes/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <div class="app">
+    <header class="barra-superior" id="barra-superior" hidden>
+      <span class="marca">Turbo 2027</span>
+      <span class="conexion" id="conexion" role="status" aria-live="polite">
+        <span class="punto"></span><span class="texto">En línea</span>
+      </span>
+    </header>
+
+    <main id="contenido">
+
+      <!-- INGRESO -->
+      <section class="pantalla pantalla-ingreso" id="p-ingreso" hidden>
+        <div class="ingreso-cabecera">
+          <p class="sobretitulo">Alcaldía de Turbo 2027</p>
+          <h1>Ingreso del equipo</h1>
+          <p class="suave">Use su cédula y la clave que le entregó su coordinador.</p>
+        </div>
+        <form id="form-ingreso" class="tarjeta" novalidate>
+          <div class="campo">
+            <label for="ing-cedula">Cédula</label>
+            <input id="ing-cedula" name="cedula" type="text" inputmode="numeric" autocomplete="username" maxlength="16" required>
+          </div>
+          <div class="campo">
+            <label for="ing-clave">Clave</label>
+            <div class="con-boton">
+              <input id="ing-clave" name="clave" type="password" autocomplete="current-password" maxlength="64" required>
+              <button type="button" class="boton-texto" data-ver-clave="ing-clave" aria-label="Mostrar clave">Ver</button>
+            </div>
+          </div>
+          <p class="error-formulario" id="ing-error" role="alert" hidden></p>
+          <button type="submit" class="boton boton-primario boton-bloque">Ingresar</button>
+        </form>
+        <p class="pie-ingreso"><button type="button" class="enlace" data-abrir-privacidad>Aviso de privacidad</button></p>
+      </section>
+
+      <!-- CONDICIONES DE USO -->
+      <section class="pantalla" id="p-condiciones" hidden>
+        <h1>Condiciones de uso</h1>
+        <div class="tarjeta texto-legal">
+          <p>Antes de usar la plataforma lea y acepte estas condiciones.</p>
+          <h2>Qué registra la plataforma</h2>
+          <p>Para el seguimiento de la campaña y la seguridad de los datos, la plataforma guarda la actividad que usted hace dentro de la app:</p>
+          <ul>
+            <li>Ingresos, cierres de sesión y claves erradas.</li>
+            <li>Personas que registra o edita, y los intentos de registrar cédulas que ya existen.</li>
+            <li>Contactos que hace por WhatsApp o llamada desde la app.</li>
+            <li>Fecha, hora, tipo de dispositivo y si la acción se hizo con o sin señal.</li>
+          </ul>
+          <p><strong>La plataforma no rastrea su ubicación.</strong> Solo se guarda una ubicación cuando usted toca "Usar mi ubicación" al registrar a una persona, y esa ubicación es de la vivienda de la persona, no suya.</p>
+          <h2>Para qué se usa</h2>
+          <p>Para medir el avance frente a las metas, verificar la calidad de los registros, detectar usos indebidos y proteger la información.</p>
+          <h2>Sus compromisos</h2>
+          <ul>
+            <li>Registrar solo a personas que le dieron su autorización de manera libre y expresa.</li>
+            <li>Usar los datos únicamente para actividades de la campaña.</li>
+            <li>No copiar, compartir ni vender la información de las personas.</li>
+            <li>No compartir su clave con nadie.</li>
+          </ul>
+          <p>Los datos se tratan según la Ley 1581 de 2012. La opinión política es un dato sensible.</p>
+        </div>
+        <form id="form-condiciones" class="tarjeta" novalidate>
+          <label class="casilla">
+            <input type="checkbox" id="acepto" required>
+            <span>He leído y acepto las condiciones de uso y el <button type="button" class="enlace" data-abrir-privacidad>aviso de privacidad</button>.</span>
+          </label>
+          <button type="submit" class="boton boton-primario boton-bloque" id="btn-aceptar" disabled>Aceptar y continuar</button>
+          <button type="button" class="boton boton-secundario boton-bloque" data-cerrar-sesion>Salir</button>
+        </form>
+      </section>
+
+      <!-- INICIO -->
+      <section class="pantalla" id="p-inicio" hidden>
+        <p class="sobretitulo" id="inicio-campana"></p>
+        <h1 id="inicio-saludo">Hola</h1>
+        <p class="suave" id="inicio-rol"></p>
+        <div id="inicio-tablero" aria-live="polite"></div>
+        <div id="inicio-avisos"></div>
+        <div class="aviso" id="inicio-pendientes" hidden></div>
+        <div class="aviso" id="inicio-instalar" hidden></div>
+        <a href="#registrar" class="boton boton-primario boton-bloque boton-registrar">Registrar persona</a>
+        <div id="inicio-rankings"></div>
+        <p class="actualizacion">
+          <span id="inicio-actualizado"></span>
+          <button type="button" class="boton-texto" id="btn-actualizar">Actualizar</button>
+        </p>
+        <div class="tarjeta" id="inicio-gestion" hidden>
+          <h2>Administración</h2>
+          <div class="acciones-columna">
+            <a href="#usuarios" class="boton boton-secundario boton-bloque">Usuarios</a>
+          </div>
+        </div>
+        <div class="tarjeta" id="inicio-cuenta">
+          <h2>Mi cuenta</h2>
+          <p class="dato-cuenta" id="cuenta-datos"></p>
+          <div class="acciones-columna">
+            <a href="#clave" class="boton boton-secundario boton-bloque">Cambiar clave</a>
+            <button type="button" class="boton boton-secundario boton-bloque" data-abrir-privacidad>Aviso de privacidad</button>
+            <button type="button" class="boton boton-secundario boton-bloque" data-cerrar-sesion>Cerrar sesión</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- REGISTRAR -->
+      <section class="pantalla" id="p-registrar" hidden>
+        <h1>Registrar persona</h1>
+        <div class="aviso" id="reg-correccion" role="status" hidden>
+          <p class="aviso-titulo">Está corrigiendo un registro rechazado</p>
+          <p id="reg-correccion-texto"></p>
+          <button type="button" class="boton-texto" id="reg-correccion-cancelar">Cancelar corrección</button>
+        </div>
+        <form id="form-registro" class="tarjeta" novalidate autocomplete="off">
+          <div class="campo">
+            <label for="reg-cedula">Cédula</label>
+            <input id="reg-cedula" name="cedula" type="text" inputmode="numeric" maxlength="16" required aria-describedby="estado-cedula">
+            <p class="estado-campo" id="estado-cedula" aria-live="polite"></p>
+          </div>
+          <div class="campo">
+            <label for="reg-nombre">Nombre completo</label>
+            <input id="reg-nombre" name="nombre_completo" type="text" maxlength="120" autocapitalize="words" required>
+            <p class="error-campo" data-error="nombre_completo"></p>
+          </div>
+          <div class="campo">
+            <label for="reg-telefono">Teléfono o WhatsApp</label>
+            <input id="reg-telefono" name="telefono" type="tel" inputmode="numeric" maxlength="18" placeholder="3001234567" required>
+            <p class="error-campo" data-error="telefono"></p>
+          </div>
+          <div class="campo">
+            <label for="reg-zona">Barrio o vereda</label>
+            <select id="reg-zona" name="id_zona" required>
+              <option value="">Cargando…</option>
+            </select>
+            <p class="error-campo" data-error="id_zona"></p>
+          </div>
+
+          <fieldset class="grupo" id="grupo-barrio" hidden>
+            <legend>Dirección <span class="suave">(opcional)</span></legend>
+            <div class="fila-campos">
+              <div class="campo">
+                <label for="reg-tipo-via">Tipo de vía</label>
+                <select id="reg-tipo-via" name="tipo_via">
+                  <option value="">Seleccione</option>
+                  <option>Calle</option>
+                  <option>Carrera</option>
+                  <option>Diagonal</option>
+                  <option>Transversal</option>
+                  <option>Avenida</option>
+                </select>
+              </div>
+              <div class="campo campo-corto">
+                <label for="reg-numero-via">Número</label>
+                <input id="reg-numero-via" name="numero_via" type="text" maxlength="10" placeholder="10A">
+              </div>
+            </div>
+            <div class="fila-campos">
+              <div class="campo campo-corto">
+                <label for="reg-placa">Placa</label>
+                <input id="reg-placa" name="placa" type="text" maxlength="15" placeholder="5-20">
+              </div>
+              <div class="campo">
+                <label for="reg-complemento">Complemento</label>
+                <input id="reg-complemento" name="complemento" type="text" maxlength="80" placeholder="Apto, casa, local">
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="grupo" id="grupo-vereda" hidden>
+            <legend>Ubicación rural <span class="suave">(opcional)</span></legend>
+            <div class="campo">
+              <label for="reg-referencia">Referencia</label>
+              <textarea id="reg-referencia" name="referencia_rural" maxlength="150" rows="2" placeholder="Finca, sector o punto de referencia"></textarea>
+            </div>
+          </fieldset>
+
+          <div class="campo" id="campo-lider" hidden>
+            <label for="reg-lider">Asignar a</label>
+            <select id="reg-lider" name="lider_id"></select>
+          </div>
+
+          <label class="casilla casilla-autorizacion">
+            <input type="checkbox" id="reg-autoriza" name="autoriza_datos" required>
+            <span>La persona autoriza el tratamiento de sus datos personales, incluido el contacto por WhatsApp y llamadas, según el <button type="button" class="enlace" data-abrir-privacidad>aviso de privacidad</button>.</span>
+          </label>
+          <p class="error-campo" data-error="autoriza_datos"></p>
+
+          <p class="error-formulario" id="reg-error" role="alert" hidden></p>
+          <button type="submit" class="boton boton-primario boton-bloque" id="btn-registrar">Registrar persona</button>
+        </form>
+      </section>
+
+      <!-- MAPA (Fase 3) -->
+      <section class="pantalla" id="p-mapa" hidden>
+        <h1>Mapa</h1>
+        <div class="aviso">El mapa de avance por barrio y vereda estará disponible próximamente.</div>
+      </section>
+
+      <!-- PERSONAS -->
+      <section class="pantalla" id="p-personas" hidden>
+        <h1>Personas</h1>
+        <div id="per-pendientes" aria-live="polite"></div>
+        <div class="filtros">
+          <label class="oculto-visual" for="per-buscar">Buscar por nombre o cédula</label>
+          <input id="per-buscar" type="search" placeholder="Buscar por nombre o cédula" autocomplete="off" maxlength="60">
+          <div class="fila-campos">
+            <div class="campo">
+              <label class="oculto-visual" for="per-zona">Zona</label>
+              <select id="per-zona"><option value="">Todas las zonas</option></select>
+            </div>
+            <div class="campo">
+              <label class="oculto-visual" for="per-filtro">Filtro</label>
+              <select id="per-filtro">
+                <option value="">Todas</option>
+                <option value="sin_contacto_30">Sin contacto hace más de 30 días</option>
+                <option value="sin_verificar">Sin verificar</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <p class="conteo" id="per-conteo" aria-live="polite"></p>
+        <ul class="lista-personas" id="per-lista"></ul>
+        <nav class="paginacion" id="per-paginacion" aria-label="Paginación" hidden>
+          <button type="button" class="boton boton-secundario" id="per-anterior">Anterior</button>
+          <span id="per-pagina"></span>
+          <button type="button" class="boton boton-secundario" id="per-siguiente">Siguiente</button>
+        </nav>
+      </section>
+
+      <!-- CAMBIAR CLAVE -->
+      <section class="pantalla" id="p-clave" hidden>
+        <h1 id="clave-titulo">Cambiar clave</h1>
+        <p class="suave" id="clave-intro" hidden>Por seguridad, cambie la clave temporal que le entregaron por una clave propia. Solo usted la va a conocer.</p>
+        <form id="form-clave" class="tarjeta" novalidate>
+          <div class="campo">
+            <label for="cla-actual" id="cla-actual-etiqueta">Clave actual</label>
+            <input id="cla-actual" type="password" autocomplete="current-password" maxlength="64" required>
+          </div>
+          <div class="campo">
+            <label for="cla-nueva">Clave nueva</label>
+            <input id="cla-nueva" type="password" autocomplete="new-password" maxlength="64" required>
+            <p class="ayuda">Mínimo 8 caracteres, con al menos una letra y un número.</p>
+          </div>
+          <div class="campo">
+            <label for="cla-confirmar">Repita la clave nueva</label>
+            <input id="cla-confirmar" type="password" autocomplete="new-password" maxlength="64" required>
+          </div>
+          <p class="error-formulario" id="cla-error" role="alert" hidden></p>
+          <button type="submit" class="boton boton-primario boton-bloque">Guardar clave</button>
+          <a href="#inicio" class="boton boton-secundario boton-bloque" id="clave-cancelar">Cancelar</a>
+          <button type="button" class="boton boton-secundario boton-bloque" id="clave-salir" data-cerrar-sesion hidden>Salir</button>
+        </form>
+      </section>
+
+      <!-- USUARIOS -->
+      <section class="pantalla" id="p-usuarios" hidden>
+        <div class="cabecera-pantalla">
+          <h1>Usuarios</h1>
+          <a href="#usuario-nuevo" class="boton boton-primario">Crear usuario</a>
+        </div>
+        <div class="filtros">
+          <label class="oculto-visual" for="usu-buscar">Buscar por nombre o cédula</label>
+          <input id="usu-buscar" type="search" placeholder="Buscar por nombre o cédula" autocomplete="off" maxlength="60">
+          <div class="fila-campos">
+            <div class="campo" id="usu-campo-filtro-rol">
+              <label class="oculto-visual" for="usu-rol">Rol</label>
+              <select id="usu-rol">
+                <option value="">Todos los roles</option>
+                <option value="COORDINADOR">Coordinadores</option>
+                <option value="LIDER">Líderes</option>
+              </select>
+            </div>
+            <div class="campo">
+              <label class="oculto-visual" for="usu-estado">Estado</label>
+              <select id="usu-estado">
+                <option value="activos">Activos</option>
+                <option value="inactivos">Inactivos</option>
+                <option value="todos">Todos</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <p class="conteo" id="usu-conteo" aria-live="polite"></p>
+        <ul class="lista-usuarios" id="usu-lista"></ul>
+      </section>
+
+      <!-- CREAR USUARIO -->
+      <section class="pantalla" id="p-usuario-nuevo" hidden>
+        <h1>Crear usuario</h1>
+        <form id="form-usuario" class="tarjeta" novalidate autocomplete="off">
+          <fieldset class="grupo" id="usu-grupo-rol" hidden>
+            <legend>Tipo de usuario</legend>
+            <div class="opciones-rol">
+              <label class="opcion"><input type="radio" name="rol" value="LIDER" checked><span>Líder</span></label>
+              <label class="opcion"><input type="radio" name="rol" value="COORDINADOR"><span>Coordinador</span></label>
+            </div>
+            <p class="error-campo" data-error-usuario="rol"></p>
+          </fieldset>
+          <div class="campo">
+            <label for="usu-cedula">Cédula</label>
+            <input id="usu-cedula" name="cedula" type="text" inputmode="numeric" maxlength="16" required>
+            <p class="error-campo" data-error-usuario="cedula"></p>
+          </div>
+          <div class="campo">
+            <label for="usu-nombre">Nombre completo</label>
+            <input id="usu-nombre" name="nombre" type="text" maxlength="120" autocapitalize="words" required>
+            <p class="error-campo" data-error-usuario="nombre"></p>
+          </div>
+          <div class="campo">
+            <label for="usu-telefono">Celular (WhatsApp)</label>
+            <input id="usu-telefono" name="telefono" type="tel" inputmode="numeric" maxlength="18" placeholder="3001234567" required>
+            <p class="error-campo" data-error-usuario="telefono"></p>
+          </div>
+          <div class="campo" id="usu-campo-coordinador" hidden>
+            <label for="usu-coordinador">Coordinador</label>
+            <select id="usu-coordinador" name="coordinador_id"></select>
+            <p class="error-campo" data-error-usuario="coordinador_id"></p>
+          </div>
+          <p class="ayuda ayuda-bloque">La app genera una clave temporal. Se la muestra una sola vez para que se la entregue, y al primer ingreso la persona debe crear su propia clave.</p>
+          <p class="error-formulario" id="usu-error" role="alert" hidden></p>
+          <button type="submit" class="boton boton-primario boton-bloque" id="btn-crear-usuario">Crear usuario</button>
+          <a href="#usuarios" class="boton boton-secundario boton-bloque">Cancelar</a>
+        </form>
+      </section>
+    </main>
+
+    <nav class="navegacion" id="navegacion" aria-label="Navegación principal" hidden>
+      <span class="nav-marca solo-ancho">Turbo 2027</span>
+      <a href="#inicio" data-nav="inicio">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/></svg>
+        <span>Inicio</span>
+      </a>
+      <a href="#registrar" data-nav="registrar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+        <span>Registrar</span>
+      </a>
+      <a href="#mapa" data-nav="mapa">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/></svg>
+        <span>Mapa</span>
+      </a>
+      <a href="#personas" data-nav="personas">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c1.8.8 3 2.6 3.5 5.2"/></svg>
+        <span>Personas</span>
+      </a>
+      <a href="#usuarios" data-nav="usuarios" class="solo-ancho" data-solo-gestion hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/><path d="M19 3v4M17 5h4"/></svg>
+        <span>Usuarios</span>
+      </a>
+      <div class="nav-usuario solo-ancho">
+        <span class="nav-nombre" id="nav-nombre"></span>
+        <span class="nav-rol" id="nav-rol"></span>
+        <span class="conexion nav-conexion" id="nav-conexion" role="status" aria-live="polite">
+          <span class="punto"></span><span class="texto">En línea</span>
+        </span>
+        <button type="button" class="boton-texto" data-cerrar-sesion>Cerrar sesión</button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- AVISO DE PRIVACIDAD -->
+  <dialog id="dlg-privacidad" class="dialogo" aria-labelledby="privacidad-titulo">
+    <div class="dialogo-contenido texto-legal">
+      <h2 id="privacidad-titulo">Aviso de privacidad</h2>
+      <p><strong>Responsable:</strong> <span data-config="RESPONSABLE_DATOS"></span>.</p>
+      <p><strong>Datos que se recogen:</strong> cédula, nombre, teléfono, barrio o vereda, dirección o referencia y, si la persona lo permite, la ubicación de su vivienda.</p>
+      <p><strong>Finalidad:</strong> organizar las actividades de la campaña, contactar a la persona por WhatsApp o llamada para informarle sobre la campaña y la jornada electoral, y verificar la calidad de los registros. Los datos no se venden ni se comparten con terceros.</p>
+      <p><strong>Dato sensible:</strong> la afinidad política es un dato sensible según la Ley 1581 de 2012. La persona no está obligada a autorizar su tratamiento.</p>
+      <p><strong>Derechos:</strong> la persona puede conocer, actualizar, rectificar y pedir la supresión de sus datos, y revocar la autorización en cualquier momento, escribiendo a <span data-config="CONTACTO_PRIVACIDAD"></span>.</p>
+      <p>Marco legal: Ley 1581 de 2012 y Decreto 1377 de 2013.</p>
+    </div>
+    <form method="dialog" class="dialogo-pie">
+      <button class="boton boton-primario boton-bloque">Cerrar</button>
+    </form>
+  </dialog>
+
+  <!-- CREDENCIALES (usuario creado o clave restablecida) -->
+  <dialog id="dlg-credenciales" class="dialogo" aria-labelledby="cred-titulo">
+    <div class="dialogo-contenido">
+      <h2 id="cred-titulo">Usuario creado</h2>
+      <p id="cred-texto"></p>
+      <dl class="credenciales">
+        <dt>Cédula</dt><dd id="cred-cedula"></dd>
+        <dt>Clave temporal</dt><dd id="cred-clave" class="clave-temporal"></dd>
+      </dl>
+      <p class="ayuda">Esta clave solo se muestra ahora. Si se pierde, use "Restablecer clave".</p>
+    </div>
+    <div class="dialogo-pie">
+      <a class="boton boton-primario boton-bloque" id="cred-whatsapp" target="_blank" rel="noopener noreferrer">Enviar por WhatsApp</a>
+      <button type="button" class="boton boton-secundario boton-bloque" id="cred-copiar">Copiar datos</button>
+      <button type="button" class="boton boton-secundario boton-bloque" id="cred-listo">Listo</button>
+    </div>
+  </dialog>
+
+  <!-- CONFIRMAR -->
+  <dialog id="dlg-confirmar" class="dialogo dialogo-chico" aria-labelledby="conf-titulo">
+    <div class="dialogo-contenido">
+      <h2 id="conf-titulo"></h2>
+      <p id="conf-texto"></p>
+    </div>
+    <div class="dialogo-pie dialogo-pie-fila">
+      <button type="button" class="boton boton-secundario" id="conf-cancelar">Cancelar</button>
+      <button type="button" class="boton boton-primario" id="conf-aceptar">Confirmar</button>
+    </div>
+  </dialog>
+
+  <!-- MOVER LÍDER -->
+  <dialog id="dlg-mover" class="dialogo dialogo-chico" aria-labelledby="mover-titulo">
+    <div class="dialogo-contenido">
+      <h2 id="mover-titulo">Mover líder</h2>
+      <p id="mover-texto"></p>
+      <div class="campo">
+        <label for="mover-coordinador">Nuevo coordinador</label>
+        <select id="mover-coordinador"></select>
+      </div>
+      <p class="error-formulario" id="mover-error" role="alert" hidden></p>
+    </div>
+    <div class="dialogo-pie dialogo-pie-fila">
+      <button type="button" class="boton boton-secundario" id="mover-cancelar">Cancelar</button>
+      <button type="button" class="boton boton-primario" id="mover-aceptar">Mover</button>
+    </div>
+  </dialog>
+
+  <div class="mensaje-emergente" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="config.js"></script>
+  <script src="api.js"></script>
+  <script src="cola.js"></script>
+  <script src="app.js"></script>
+  <script src="usuarios.js"></script>
+</body>
+</html>
