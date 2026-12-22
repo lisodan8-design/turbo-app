@@ -719,6 +719,7 @@ body.vista-ancha #mapa { height: 62vh; max-height: 720px; }
 .leyenda-titulo { font-weight: 600; color: var(--negro); }
 .leyenda-item { display: inline-flex; align-items: center; gap: 5px; }
 .leyenda-item i { display: inline-block; width: 22px; height: 12px; border: 1px solid var(--gris-800); border-radius: 2px; }
-.leyenda-item i.leyenda-cero { background: var(--blanco); border-style: dashed; }
+.leyenda-item i.leyenda-cero { background: var(--blanco); }
 .mapa-total { margin: -4px 0 8px; font-size: 0.85rem; }
 .enlace-barrio { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--negro); text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--gris-300); text-underline-offset: 3px; }
+.leyenda-nota { flex-basis: 100%; color: var(--gris-600); }

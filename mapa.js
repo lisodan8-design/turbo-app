@@ -60,13 +60,14 @@
     var c = m.conteos ? m.conteos[feature.properties.id_zona] : null;
     var n = c ? c.personas : 0;
     var relleno = tono(n);
+    // El relleno gris dice cuántas personas hay; el color del borde solo distingue un barrio de otro.
     return {
-      color: relleno ? '#111111' : '#555555',
-      weight: relleno ? 1.2 : 1,
-      opacity: relleno ? 0.9 : 0.7,
-      dashArray: relleno ? null : '3 3',
+      color: feature.properties.color || '#111111',
+      weight: 2.5,
+      opacity: 1,
+      dashArray: null,
       fillColor: relleno || '#ffffff',
-      fillOpacity: relleno ? 0.78 : 0.15
+      fillOpacity: relleno ? 0.78 : 0.55
     };
   }
 
@@ -133,6 +134,7 @@
       partes.push('<span class="leyenda-item"><i data-tono="' + i + '"></i>' + esc(texto) + '</span>');
       desde = hasta + 1;
     });
+    partes.push('<span class="leyenda-nota">El color del borde solo distingue un barrio de otro.</span>');
     cont.innerHTML = partes.join('');
     Array.prototype.forEach.call(cont.querySelectorAll('[data-tono]'), function (i) {
       i.style.background = TONOS[Number(i.getAttribute('data-tono'))];
