@@ -12,6 +12,7 @@
   var CLAVE_ZONAS = 'campana_zonas';
   var CLAVE_INSTALAR_OCULTO = 'campana_instalar_oculto';
   var REINTENTO_COLA_MS = 60000;
+  var INTERVALO_TABLERO_MS = 60000; // Inicio se actualiza solo cada minuto (administrador y coordinadores).
   var NOMBRES_ROL = { ADMIN: 'Administrador', COORDINADOR: 'Coordinador', LIDER: 'Líder' };
   var PANTALLAS_CON_NAV = ['inicio', 'registrar', 'mapa', 'personas', 'clave', 'usuarios', 'usuario-nuevo'];
   var PANTALLAS_GESTION = ['usuarios', 'usuario-nuevo'];
@@ -27,6 +28,7 @@
     ultimoTablero: null,
     tablas: {},
     pendientes: [],      // Registros de la cola de este usuario (pendientes y rechazados).
+    ultimaConsultaTablero: 0, // Hora (ms) de la última vez que se pidieron las cifras.
     corrigiendo: null    // Registro rechazado que se está corrigiendo en el formulario.
   };
 
@@ -147,6 +149,8 @@
   /** Deja las pantallas como nuevas para que el siguiente usuario no vea nada del anterior. */
   function limpiarPantallas() {
     clearTimeout(temporizadorToast);
+    clearTimeout(temporizadorTablero);
+    estado.ultimaConsultaTablero = 0;
     $('#toast').classList.remove('visible');
     $('#toast').hidden = true;
     $('#toast').textContent = '';
@@ -290,6 +294,7 @@
     });
     window.scrollTo(0, 0);
     if (nombre !== 'registrar' && estado.corrigiendo) cancelarCorreccion();
+    if (nombre !== 'inicio') clearTimeout(temporizadorTablero);
 
     var alMostrar = { inicio: cargarInicio, registrar: prepararRegistro, personas: prepararPersonas, clave: prepararClave };
     if (alMostrar[nombre]) alMostrar[nombre]();
@@ -466,7 +471,9 @@
   }
 
   function tablaOrdenable(id, titulo, columnas, filas) {
-    estado.tablas[id] = { columnas: columnas, filas: filas || [], campo: 'posicion', asc: true };
+    // Al actualizar se conserva el orden que eligió la persona.
+    var antes = estado.tablas[id];
+    estado.tablas[id] = { columnas: columnas, filas: filas || [], campo: antes ? antes.campo : 'posicion', asc: antes ? antes.asc : true };
     if (!filas || !filas.length) {
       return '<div class="tarjeta"><h2>' + esc(titulo) + '</h2><p class="suave">Todavía no hay datos.</p></div>';
     }
@@ -645,12 +652,65 @@
     }
     $('#inicio-rankings').innerHTML = rankings;
     $('#inicio-campana').textContent = t.nombre_campana || '';
-    $('#inicio-actualizado').textContent = haceCuanto(t.actualizado);
+    $('#inicio-actualizado').textContent = textoActualizado(t);
     ['#inicio-tablero', '#inicio-rankings'].forEach(function (x) { aplicarAnchos($(x)); });
   }
 
-  async function cargarInicio(forzar) {
+  function textoActualizado(t) {
+    if (!esRolGestion()) return haceCuanto(t.actualizado);
+    var hora = new Date(estado.ultimaConsultaTablero || Date.now()).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
+    return 'Se actualiza cada minuto · última consulta: ' + hora;
+  }
+
+  var temporizadorTablero = null;
+
+  /** Programa la próxima actualización automática de Inicio (solo administrador y coordinadores). */
+  function programarTablero() {
+    clearTimeout(temporizadorTablero);
+    if (!estado.sesion || !esRolGestion() || $('#p-inicio').hidden) return;
+    temporizadorTablero = setTimeout(function () {
+      // Con la pestaña oculta o sin señal no se pide nada; se pone al día al volver.
+      if ($('#p-inicio').hidden) return; // Se fue a otra pantalla: al volver a Inicio se carga de nuevo.
+      if (document.visibilityState === 'visible' && navigator.onLine) cargarInicio(false, true);
+      else programarTablero();
+    }, INTERVALO_TABLERO_MS);
+  }
+
+  /** Al volver a la pestaña o recuperar la señal, si pasó más de un minuto, actualiza de una vez. */
+  function ponerAlDiaTablero() {
+    if (!estado.sesion || !esRolGestion() || $('#p-inicio').hidden || !navigator.onLine) return;
+    if (Date.now() - estado.ultimaConsultaTablero >= INTERVALO_TABLERO_MS) cargarInicio(false, true);
+  }
+
+  /** Vuelve a dibujar el tablero sin cerrar las listas que la persona abrió con "Ver todos". */
+  function repintarConservando(t) {
+    var abiertos = [];
+    $$('#inicio-rankings [data-ver-todos], #inicio-avisos [data-ver-todos], #inicio-tablero [data-ver-todos]').forEach(function (b, i) {
+      if (b.textContent === 'Ver menos') abiertos.push(i);
+    });
+    pintarTablero(t);
+    var botones = $$('#inicio-rankings [data-ver-todos], #inicio-avisos [data-ver-todos], #inicio-tablero [data-ver-todos]');
+    abiertos.forEach(function (i) { if (botones[i]) botones[i].click(); });
+  }
+
+  /**
+   * Carga las cifras de Inicio.
+   * silencioso: actualización automática; no cambia el botón ni muestra avisos si falla.
+   */
+  async function cargarInicio(forzar, silencioso) {
+    clearTimeout(temporizadorTablero);
     var u = estado.sesion.usuario;
+    if (silencioso) {
+      if (!estado.sesion || $('#p-inicio').hidden) return;
+      var rs = await api('tablero', {});
+      if (!estado.sesion || $('#p-inicio').hidden) return;
+      if (rs.ok) {
+        estado.ultimaConsultaTablero = Date.now();
+        repintarConservando(rs.datos);
+      }
+      programarTablero();
+      return;
+    }
     $('#inicio-saludo').textContent = 'Hola, ' + u.nombre.split(' ')[0];
     $('#inicio-rol').textContent = NOMBRES_ROL[u.rol] || u.rol;
     $('#cuenta-datos').innerHTML = esc(u.nombre) + '<br>C.C. ' + esc(formatoCedula(u.cedula)) + ' · ' + esc(NOMBRES_ROL[u.rol]);
@@ -669,6 +729,7 @@
     var r = await api('tablero', forzar === true ? { forzar: true } : {});
     boton.disabled = false;
     boton.textContent = 'Actualizar';
+    if (estado.sesion) programarTablero();
     if (!r.ok) {
       if (r.error.codigo === 'SIN_SESION') return;
       var sinSenal = r.error.codigo === 'SIN_CONEXION';
@@ -680,6 +741,7 @@
       else toast(sinSenal ? 'Sin señal: no se pudieron actualizar las cifras.' : mensaje);
       return;
     }
+    estado.ultimaConsultaTablero = Date.now();
     pintarTablero(r.datos);
   }
 
@@ -1390,10 +1452,10 @@
     if (CONSULTA_ANCHO.addEventListener) CONSULTA_ANCHO.addEventListener('change', alCambiarAncho);
     else if (CONSULTA_ANCHO.addListener) CONSULTA_ANCHO.addListener(alCambiarAncho);
     alIniciar.forEach(function (fn) { fn(); });
-    window.addEventListener('online', function () { actualizarConexion(); pintarPendientes(); sincronizar(); });
+    window.addEventListener('online', function () { actualizarConexion(); pintarPendientes(); sincronizar(); ponerAlDiaTablero(); });
     window.addEventListener('offline', function () { actualizarConexion(); pintarPendientes(); });
     document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'visible') sincronizar();
+      if (document.visibilityState === 'visible') { sincronizar(); ponerAlDiaTablero(); }
     });
     // Por si el teléfono dice que hay señal pero el envío falló: se reintenta cada minuto mientras haya pendientes.
     setInterval(function () {
