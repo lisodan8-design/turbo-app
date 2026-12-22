@@ -33,10 +33,10 @@
   }
 
   function itemUsuario(u) {
-    var lineas = ['C.C. ' + esc(A.formatoCedula(u.cedula)) + (u.telefono ? ' · ' + esc(A.formatoTelefono(u.telefono)) : '')];
+    var lineas = ['C.C. ' + esc(A.formatoCedula(u.cedula)) + (u.telefono ? ' · Tel. ' + esc(A.formatoTelefono(u.telefono)) : '')];
     if (u.rol === 'LIDER') {
       var partes = [];
-      if (A.rol() === 'ADMIN') partes.push('Coordinador: ' + esc(u.coordinador || 'Sin coordinador'));
+      if (A.rol() === 'ADMIN') partes.push('Coordinador: ' + esc(u.coordinador ? A.nombreCorto(u.coordinador) : 'Sin coordinador'));
       partes.push(A.formatoNumero(u.personas) + (u.personas === 1 ? ' persona' : ' personas'));
       partes.push('Último registro: ' + esc(A.textoDia(u.ultimo_registro)));
       lineas.push(partes.join(' · '));
@@ -54,10 +54,15 @@
       }
       acciones = '<div class="acciones-usuario">' + botones.join('') + '</div>';
     }
+    // Solo el administrador recibe la clave temporal, y solo mientras el usuario no la haya cambiado.
+    var clave = u.clave_temporal
+      ? '<div class="clave-caja"><span><span class="clave-etiqueta">Clave temporal</span><code>' + esc(u.clave_temporal) + '</code></span>' +
+        '<button type="button" class="boton boton-secundario boton-mini" data-accion="copiar-clave" data-clave="' + esc(u.clave_temporal) + '">Copiar</button></div>'
+      : '';
     return '<li class="tarjeta usuario' + (u.activo ? '' : ' usuario-inactivo') + '">' +
       '<div class="persona-cabecera"><strong>' + esc(u.nombre) + '</strong><span class="chips">' + chipsUsuario(u) + '</span></div>' +
       lineas.map(function (l) { return '<p class="persona-linea">' + l + '</p>'; }).join('') +
-      acciones + '</li>';
+      clave + acciones + '</li>';
   }
 
   async function cargarLista() {
@@ -109,6 +114,28 @@
       'Al entrar, la app te pedirá crear tu propia clave.';
   }
 
+  /** Copia al portapapeles. Si el navegador no deja usar navigator.clipboard, usa el método antiguo. */
+  async function copiarTexto(texto, mensaje) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(texto);
+      } else {
+        var area = document.createElement('textarea');
+        area.value = texto;
+        area.setAttribute('readonly', '');
+        area.className = 'oculto-visual';
+        document.body.appendChild(area);
+        area.select();
+        var ok = document.execCommand('copy');
+        document.body.removeChild(area);
+        if (!ok) throw new Error('copia');
+      }
+      A.toast(mensaje);
+    } catch (e) {
+      A.toast('No se pudo copiar. Anote la clave.');
+    }
+  }
+
   function mostrarCredenciales(titulo, u, clave) {
     $('#cred-titulo').textContent = titulo;
     $('#cred-texto').textContent = 'Entregue estos datos a ' + u.nombre + '.';
@@ -122,14 +149,10 @@
     } else {
       wa.hidden = true;
     }
-    $('#cred-copiar').onclick = async function () {
-      try {
-        await navigator.clipboard.writeText(mensaje);
-        A.toast('Datos copiados');
-      } catch (e) {
-        A.toast('No se pudo copiar. Anote la clave.');
-      }
-    };
+    $('#cred-copiar').onclick = function () { copiarTexto(mensaje, 'Datos copiados'); };
+    $('#cred-copiar-clave').onclick = function () { copiarTexto(clave, 'Clave copiada'); };
+    $('#cred-ayuda').textContent = 'Al ingresar con esta clave, el sistema le pide crear una nueva.' +
+      (A.rol() === 'ADMIN' ? ' Mientras no la cambie, usted la puede volver a ver en Usuarios.' : ' Si se pierde, use "Restablecer clave".');
     $('#cred-listo').onclick = function () { $('#dlg-credenciales').close(); };
     $('#dlg-credenciales').showModal();
   }
@@ -173,6 +196,7 @@
   }
 
   async function alTocarAccion(boton) {
+    if (boton.getAttribute('data-accion') === 'copiar-clave') return copiarTexto(boton.getAttribute('data-clave'), 'Clave copiada');
     var u = buscarEnLista(boton.getAttribute('data-id'));
     if (!u) return;
     var accion = boton.getAttribute('data-accion');

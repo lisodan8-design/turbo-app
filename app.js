@@ -28,6 +28,7 @@
     ultimoTablero: null,
     tablas: {},
     pendientes: [],      // Registros de la cola de este usuario (pendientes y rechazados).
+    itemsPersonas: {},   // Personas de la página actual, para editarlas.
     ultimaConsultaTablero: 0, // Hora (ms) de la última vez que se pidieron las cifras.
     corrigiendo: null    // Registro rechazado que se está corrigiendo en el formulario.
   };
@@ -50,13 +51,30 @@
 
   function soloDigitos(v) { return String(v || '').replace(/\D/g, ''); }
 
-  function formatoCedula(c) {
-    return String(c || '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  }
+  // La cédula y el teléfono se muestran sin puntos ni espacios, para copiarlos tal cual.
+  function formatoCedula(c) { return soloDigitos(c); }
 
-  function formatoTelefono(t) {
-    t = String(t || '');
-    return t.length === 10 ? t.slice(0, 3) + ' ' + t.slice(3, 6) + ' ' + t.slice(6) : t;
+  function formatoTelefono(t) { return soloDigitos(t); }
+
+  var PARTICULAS = ['de', 'del', 'la', 'las', 'los', 'y', 'san'];
+
+  /**
+   * Primer nombre y primer apellido, para que las listas no se vean tan llenas.
+   * "Juan Carlos Pérez Gómez" → "Juan Pérez"; "Ana Pérez Gómez" → "Ana Pérez"; "Luis de la Hoz Ruiz" → "Luis de la Hoz".
+   * Con tres palabras no se sabe si son dos nombres o dos apellidos: se muestran las dos primeras.
+   */
+  function nombreCorto(nombre) {
+    var palabras = String(nombre || '').trim().split(/\s+/).filter(Boolean);
+    var partes = [];
+    var pendiente = '';
+    palabras.forEach(function (w, i) {
+      if (i > 0 && PARTICULAS.indexOf(w.toLowerCase()) >= 0) { pendiente += w + ' '; return; }
+      partes.push(pendiente + w);
+      pendiente = '';
+    });
+    if (partes.length <= 2) return partes.join(' ');
+    if (partes.length === 3) return partes[0] + ' ' + partes[1];
+    return partes[0] + ' ' + partes[2];
   }
 
   function formatoNumero(n) {
@@ -158,7 +176,9 @@
     ['#reg-zona', '#per-zona'].forEach(function (s) { delete $(s).dataset.cargado; });
     $('#per-buscar').value = '';
     $('#per-filtro').value = '';
-    $('#per-zona').innerHTML = '<option value="">Todas las zonas</option>';
+    $('#per-zona').innerHTML = '<option value="">Todos los barrios</option>';
+    estado.itemsPersonas = {};
+    ['#dlg-persona', '#dlg-meta'].forEach(function (d) { if ($(d).open) $(d).close(); });
     $('#per-lista').innerHTML = '';
     $('#per-conteo').textContent = '';
     $('#per-paginacion').hidden = true;
@@ -170,8 +190,7 @@
     ['#inicio-tablero', '#inicio-avisos', '#inicio-rankings', '#inicio-actualizado'].forEach(function (x) { $(x).innerHTML = ''; });
     $('#btn-aceptar').disabled = true;
     $('#estado-cedula').textContent = '';
-    $('#grupo-barrio').hidden = true;
-    $('#grupo-vereda').hidden = true;
+    $('#campo-barrio-otro').hidden = true;
     estado.cedula = { valor: '', existe: false, verificada: false };
     estado.personas = { pagina: 1, paginas: 1 };
     estado.ultimoTablero = null;
@@ -431,7 +450,8 @@
         '<span>' + esc(formatoPorcentaje(v)) + '</span></div>';
     }
     if (col.tipo === 'dia') return esc(textoDia(v));
-    if (col.tipo === 'nombre') return '<strong>' + esc(v) + '</strong>';
+    if (col.tipo === 'nombre') return '<strong title="' + esc(v) + '">' + esc(nombreCorto(v)) + '</strong>';
+    if (col.tipo === 'persona') return '<span title="' + esc(v) + '">' + esc(nombreCorto(v)) + '</span>';
     return esc(v);
   }
 
@@ -503,8 +523,6 @@
     { campo: 'nombre', titulo: 'Coordinador', tipo: 'nombre' },
     { campo: 'lideres_activos', titulo: 'Líderes', tipo: 'num' },
     { campo: 'personas', titulo: 'Personas', tipo: 'num' },
-    { campo: 'meta', titulo: 'Meta', tipo: 'num' },
-    { campo: 'porcentaje', titulo: 'Avance', tipo: 'avance' },
     { campo: 'hoy', titulo: 'Hoy', tipo: 'num' },
     { campo: 'semana', titulo: 'Semana', tipo: 'num' },
     { campo: 'inactivos', titulo: 'Inactivos', tipo: 'num' }
@@ -515,10 +533,9 @@
       { campo: 'posicion', titulo: '#', tipo: 'pos' },
       { campo: 'nombre', titulo: 'Líder', tipo: 'nombre' }
     ];
-    if (conCoordinador) cols.push({ campo: 'coordinador', titulo: 'Coordinador', tipo: 'texto' });
+    if (conCoordinador) cols.push({ campo: 'coordinador', titulo: 'Coordinador', tipo: 'persona' });
     return cols.concat([
       { campo: 'personas', titulo: 'Personas', tipo: 'num' },
-      { campo: 'porcentaje', titulo: 'Avance', tipo: 'avance' },
       { campo: 'hoy', titulo: 'Hoy', tipo: 'num' },
       { campo: 'semana', titulo: 'Semana', tipo: 'num' },
       { campo: 'ultimo_registro', titulo: 'Último registro', tipo: 'dia' }
@@ -545,15 +562,21 @@
       '<span class="cr-fecha">' + esc(formatoFechaLarga(t.fecha_eleccion)) + '</span></div>';
   }
 
-  function tarjetaAvance(titulo, valor, meta, porcentaje, detalle) {
-    var tieneMeta = meta > 0;
+  /**
+   * Tarjeta con una cifra. Con conMeta (solo el administrador, en Personas registradas) muestra
+   * la meta general, la barra y el enlace para cambiarla; si no, solo el número.
+   */
+  function tarjetaAvance(titulo, valor, meta, porcentaje, detalle, conMeta) {
+    var tieneMeta = conMeta && meta > 0;
     return '<div class="tarjeta avance">' +
       '<div class="avance-cabecera"><span class="avance-titulo">' + esc(titulo) + '</span>' +
       (tieneMeta ? '<span class="avance-porcentaje">' + esc(formatoPorcentaje(porcentaje)) + '</span>' : '') + '</div>' +
       '<p class="avance-cifra"><strong>' + esc(formatoNumero(valor)) + '</strong>' +
-      (tieneMeta ? ' de ' + esc(formatoNumero(meta)) : ' <span class="suave">sin meta definida</span>') + '</p>' +
+      (tieneMeta ? ' de ' + esc(formatoNumero(meta)) : '') +
+      (conMeta && !tieneMeta ? ' <span class="suave">sin meta definida</span>' : '') + '</p>' +
       (tieneMeta ? barra(porcentaje, titulo + ': ' + formatoPorcentaje(porcentaje)) : '') +
       (detalle ? '<p class="avance-detalle">' + esc(detalle) + '</p>' : '') +
+      (conMeta ? '<p class="avance-detalle"><button type="button" class="boton-texto enlace-meta" data-cambiar-meta>Cambiar meta general</button></p>' : '') +
       '</div>';
   }
 
@@ -574,16 +597,13 @@
       return '<div class="tarjeta"><h2>' + esc(titulo) + '</h2><p class="suave">Todavía no hay datos.</p></div>';
     }
     var items = filas.map(function (f) {
-      var detalle = [];
-      if (f.porcentaje !== null && f.porcentaje !== undefined) detalle.push(formatoPorcentaje(f.porcentaje));
-      detalle.push('Hoy ' + formatoNumero(f.hoy));
+      var detalle = ['Hoy ' + formatoNumero(f.hoy)];
       if (f.lideres_activos !== undefined) detalle.push(f.lideres_activos === 1 ? '1 líder' : f.lideres_activos + ' líderes');
-      if (conCoordinador && f.coordinador) detalle.push(f.coordinador);
+      if (conCoordinador && f.coordinador) detalle.push(nombreCorto(f.coordinador));
       var destacado = f.posicion <= 3 && f.personas > 0 ? ' rk-destacado' : '';
       return '<li class="rk-item' + destacado + '"><span class="rk-pos">' + f.posicion + '</span><div class="rk-cuerpo">' +
-        '<div class="rk-fila"><span class="rk-nombre">' + esc(f.nombre) + '</span>' +
-        '<span class="rk-valor">' + esc(formatoNumero(f.personas)) + (f.meta ? ' / ' + esc(formatoNumero(f.meta)) : '') + '</span></div>' +
-        (f.meta ? barra(f.porcentaje, f.nombre + ': ' + formatoPorcentaje(f.porcentaje), true) : '') +
+        '<div class="rk-fila"><span class="rk-nombre" title="' + esc(f.nombre) + '">' + esc(nombreCorto(f.nombre)) + '</span>' +
+        '<span class="rk-valor">' + esc(formatoNumero(f.personas)) + '</span></div>' +
         '<span class="rk-detalle">' + esc(detalle.join(' · ')) + '</span></div></li>';
     });
     var lista = listaExpandible(items, LIMITE_RANKING, 'Ver todos');
@@ -597,8 +617,8 @@
       : inactivos.length + ' líderes sin registrar hace 7 días o más';
     var items = inactivos.map(function (x) {
       var texto = x.nunca ? 'No ha registrado a nadie (' + x.dias + ' días desde su creación)' : x.dias + ' días sin registrar';
-      return '<li><strong>' + esc(x.nombre) + '</strong>: ' + esc(texto) +
-        (conCoordinador && x.coordinador ? ' · ' + esc(x.coordinador) : '') + '</li>';
+      return '<li><strong title="' + esc(x.nombre) + '">' + esc(nombreCorto(x.nombre)) + '</strong>: ' + esc(texto) +
+        (conCoordinador && x.coordinador ? ' · ' + esc(nombreCorto(x.coordinador)) : '') + '</li>';
     });
     var lista = listaExpandible(items, LIMITE_AVISOS, 'Ver todos');
     return '<div class="aviso aviso-inactivos"><p class="aviso-titulo">' + esc(titulo) + '</p>' +
@@ -615,11 +635,11 @@
     var tituloSerie = 'Mis registros por día';
 
     if (t.rol === 'LIDER') {
-      kpis += tarjetaAvance('Mis personas', t.propio.personas, t.propio.meta, t.propio.porcentaje, detalleDiaSemana(t.propio));
+      kpis += tarjetaAvance('Mis personas', t.propio.personas, 0, null, detalleDiaSemana(t.propio));
     } else if (t.rol === 'COORDINADOR') {
       resumen = t.equipo;
       tituloSerie = 'Registros de mi equipo por día';
-      kpis += tarjetaAvance('Personas de mi equipo', t.equipo.personas, t.equipo.meta, t.equipo.porcentaje,
+      kpis += tarjetaAvance('Personas de mi equipo', t.equipo.personas, 0, null,
         ancho ? '' : detalleDiaSemana(t.equipo) + ' · ' + (t.equipo.lideres_activos === 1 ? '1 líder activo' : t.equipo.lideres_activos + ' líderes activos'));
       if (ancho) kpis += tarjetaCifra(formatoNumero(t.equipo.lideres_activos), 'líderes activos', '');
       avisos = bloqueInactivos(t.inactivos, false);
@@ -629,8 +649,8 @@
     } else {
       resumen = t.general;
       tituloSerie = 'Registros por día';
-      kpis += tarjetaAvance('Personas registradas', t.general.personas, t.general.meta, t.general.porcentaje, ancho ? '' : detalleDiaSemana(t.general));
-      kpis += tarjetaAvance('Líderes activos', t.lideres.activos, t.lideres.meta, t.lideres.porcentaje, '');
+      kpis += tarjetaAvance('Personas registradas', t.general.personas, t.general.meta, t.general.porcentaje, ancho ? '' : detalleDiaSemana(t.general), true);
+      kpis += tarjetaAvance('Líderes activos', t.lideres.activos, 0, null, '');
       avisos = bloqueInactivos(t.inactivos, true);
       rankings = ancho
         ? tablaOrdenable('coordinadores', 'Coordinadores', COLUMNAS_COORDINADORES, t.ranking_coordinadores) +
@@ -777,16 +797,21 @@
     if (!estado.zonas && navigator.onLine) obtenerZonas();
   }
 
+  /** Barrios (y veredas cuando existan) con "Otro barrio" al final. */
   function opcionesZonas(zonas, textoVacio) {
-    var barrios = zonas.filter(function (z) { return z.tipo !== 'vereda'; });
+    var opcion = function (z) { return '<option value="' + esc(z.id_zona) + '">' + esc(z.nombre) + '</option>'; };
+    var barrios = zonas.filter(function (z) { return z.tipo === 'barrio'; });
     var veredas = zonas.filter(function (z) { return z.tipo === 'vereda'; });
-    var grupo = function (etiqueta, lista) {
-      if (!lista.length) return '';
-      return '<optgroup label="' + esc(etiqueta) + '">' + lista.map(function (z) {
-        return '<option value="' + esc(z.id_zona) + '">' + esc(z.nombre) + '</option>';
-      }).join('') + '</optgroup>';
-    };
-    return '<option value="">' + esc(textoVacio) + '</option>' + grupo('Barrios', barrios) + grupo('Veredas', veredas);
+    var otros = zonas.filter(function (z) { return z.tipo !== 'barrio' && z.tipo !== 'vereda'; });
+    var cuerpo = veredas.length
+      ? '<optgroup label="Barrios">' + barrios.map(opcion).join('') + '</optgroup>' +
+        '<optgroup label="Veredas">' + veredas.map(opcion).join('') + '</optgroup>'
+      : barrios.map(opcion).join('');
+    return '<option value="">' + esc(textoVacio) + '</option>' + cuerpo + otros.map(opcion).join('');
+  }
+
+  function zonaPorId(id) {
+    return (estado.zonas || []).filter(function (z) { return z.id_zona === id; })[0] || null;
   }
 
   // =====================================================================
@@ -867,10 +892,8 @@
   }
 
   function alCambiarZona() {
-    var id = $('#reg-zona').value;
-    var zona = (estado.zonas || []).filter(function (z) { return z.id_zona === id; })[0];
-    $('#grupo-barrio').hidden = !zona || zona.tipo === 'vereda';
-    $('#grupo-vereda').hidden = !zona || zona.tipo !== 'vereda';
+    var zona = zonaPorId($('#reg-zona').value);
+    $('#campo-barrio-otro').hidden = !zona || zona.tipo !== 'otro';
     errorCampo('id_zona', '');
   }
 
@@ -879,7 +902,7 @@
     if (!select.dataset.cargado) {
       var zonas = await obtenerZonas();
       if (zonas) {
-        select.innerHTML = opcionesZonas(zonas, 'Seleccione barrio o vereda');
+        select.innerHTML = opcionesZonas(zonas, 'Seleccione el barrio');
         select.dataset.cargado = '1';
       }
     }
@@ -904,11 +927,7 @@
       nombre_completo: f.nombre_completo.value.trim().replace(/\s+/g, ' '),
       telefono: soloDigitos(f.telefono.value),
       id_zona: f.id_zona.value,
-      tipo_via: f.tipo_via.value,
-      numero_via: f.numero_via.value.trim(),
-      placa: f.placa.value.trim(),
-      complemento: f.complemento.value.trim(),
-      referencia_rural: f.referencia_rural.value.trim(),
+      barrio_otro: zonaPorId(f.id_zona.value) && zonaPorId(f.id_zona.value).tipo === 'otro' ? f.barrio_otro.value.trim() : '',
       lider_id: rol() === 'ADMIN' ? f.lider_id.value : '',
       autoriza_datos: f.autoriza_datos.checked
     };
@@ -1014,14 +1033,143 @@
       : '';
     var lineas = [
       'C.C. ' + esc(formatoCedula(p.cedula)) + ' · ' + esc(formatoTelefono(p.telefono)),
-      esc(p.zona) + (p.direccion ? ' · ' + esc(p.direccion) : '')
+      esc(p.zona)
     ];
-    if (p.lider !== undefined) lineas.push('Líder: ' + esc(p.lider || 'Sin asignar'));
+    if (p.lider !== undefined) lineas.push('Líder: <span title="' + esc(p.lider) + '">' + esc(p.lider ? nombreCorto(p.lider) : 'Sin asignar') + '</span>');
+    estado.itemsPersonas[p.id] = p;
     return '<li class="tarjeta persona">' +
       '<div class="persona-cabecera"><strong>' + esc(p.nombre_completo) + '</strong>' +
       '<span class="chips"><span class="chip">Enviado</span>' + verif + '</span></div>' +
       lineas.map(function (l) { return '<p class="persona-linea">' + l + '</p>'; }).join('') +
-      '</li>';
+      '<div class="acciones-persona">' +
+      '<a class="boton boton-secundario boton-mini" href="' + esc(enlaceWhatsApp(p.telefono)) + '" target="_blank" rel="noopener noreferrer"' +
+      ' data-whatsapp="' + esc(p.id) + '" aria-label="Escribir por WhatsApp a ' + esc(p.nombre_completo) + '">' + ICONO_WHATSAPP + 'WhatsApp</a>' +
+      '<button type="button" class="boton boton-secundario boton-mini" data-editar-persona="' + esc(p.id) + '"' +
+      ' aria-label="Editar datos de ' + esc(p.nombre_completo) + '">' + ICONO_EDITAR + 'Editar</button>' +
+      '</div></li>';
+  }
+
+  // ---------- WhatsApp y edición de personas ----------
+
+  var ICONO_WHATSAPP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 .8a4 4 0 0 1-2-2l.8-1-1-2z"/></svg>';
+  var ICONO_EDITAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>';
+
+  /** Chat uno a uno con la persona. Nunca envíos masivos. */
+  function enlaceWhatsApp(telefono) {
+    return 'https://wa.me/57' + soloDigitos(telefono);
+  }
+
+  /** Guarda el último contacto. Si no hay señal no pasa nada: el chat se abre igual. */
+  function registrarContactoPersona(id) {
+    if (navigator.onLine) api('registrarContacto', { id: id, medio: 'whatsapp' });
+  }
+
+  function errorEdicion(campo, mensaje) {
+    var p = $('[data-error-ep="' + campo + '"]');
+    if (p) p.textContent = mensaje || '';
+  }
+
+  async function abrirEdicionPersona(id) {
+    var p = estado.itemsPersonas[id];
+    if (!p) return;
+    var f = $('#form-persona');
+    f.reset();
+    $$('[data-error-ep]').forEach(function (x) { x.textContent = ''; });
+    $('#ep-error').hidden = true;
+    var zonas = await obtenerZonas();
+    if (!zonas) { toast('Sin señal: no se pueden editar los datos ahora.'); return; }
+    $('#ep-zona').innerHTML = opcionesZonas(zonas, 'Seleccione el barrio');
+    f.cedula.value = p.cedula;
+    f.nombre_completo.value = p.nombre_completo;
+    f.telefono.value = p.telefono;
+    f.id_zona.value = zonaPorId(p.id_zona) ? p.id_zona : '';
+    f.barrio_otro.value = p.barrio_otro || '';
+    var esAdmin = rol() === 'ADMIN';
+    f.cedula.readOnly = !esAdmin;
+    $('#ep-cedula-ayuda').hidden = esAdmin;
+    alCambiarZonaEdicion();
+    $('#ep-titulo').textContent = 'Editar persona';
+    $('#form-persona').dataset.id = id;
+    $('#dlg-persona').showModal();
+  }
+
+  function alCambiarZonaEdicion() {
+    var zona = zonaPorId($('#ep-zona').value);
+    $('#ep-campo-otro').hidden = !zona || zona.tipo !== 'otro';
+    errorEdicion('id_zona', '');
+  }
+
+  async function guardarEdicionPersona(ev) {
+    ev.preventDefault();
+    var f = $('#form-persona');
+    var zona = zonaPorId(f.id_zona.value);
+    var d = {
+      id: f.dataset.id,
+      cedula: soloDigitos(f.cedula.value),
+      nombre_completo: f.nombre_completo.value.trim().replace(/\s+/g, ' '),
+      telefono: soloDigitos(f.telefono.value),
+      id_zona: f.id_zona.value,
+      barrio_otro: zona && zona.tipo === 'otro' ? f.barrio_otro.value.trim() : ''
+    };
+    $$('[data-error-ep]').forEach(function (x) { x.textContent = ''; });
+    $('#ep-error').hidden = true;
+    var errores = {};
+    if (!/^\d{6,10}$/.test(d.cedula)) errores.cedula = 'La cédula debe tener entre 6 y 10 dígitos.';
+    if (d.nombre_completo.length < 5 || d.nombre_completo.split(' ').length < 2) errores.nombre_completo = 'Escriba el nombre completo (nombres y apellidos).';
+    if (d.telefono.length === 12 && d.telefono.indexOf('57') === 0) d.telefono = d.telefono.slice(2);
+    if (!/^3\d{9}$/.test(d.telefono)) errores.telefono = 'El teléfono debe tener 10 dígitos y empezar por 3.';
+    if (!d.id_zona) errores.id_zona = 'Seleccione el barrio.';
+    if (Object.keys(errores).length) {
+      Object.keys(errores).forEach(function (k) { errorEdicion(k, errores[k]); });
+      return;
+    }
+    var boton = $('#ep-guardar');
+    boton.disabled = true;
+    boton.textContent = 'Guardando…';
+    var r = await api('editarPersona', d);
+    boton.disabled = false;
+    boton.textContent = 'Guardar cambios';
+    if (!r.ok) {
+      if (r.error.codigo === 'SIN_SESION') return;
+      var campo = r.error.extra && r.error.extra.campo;
+      if (campo && $('[data-error-ep="' + campo + '"]')) errorEdicion(campo, r.error.mensaje);
+      else if (r.error.codigo === 'CEDULA_REPETIDA') errorEdicion('cedula', r.error.mensaje);
+      else {
+        $('#ep-error').textContent = r.error.codigo === 'SIN_CONEXION' ? 'Sin señal. Intente cuando vuelva la señal.' : r.error.mensaje;
+        $('#ep-error').hidden = false;
+      }
+      return;
+    }
+    $('#dlg-persona').close();
+    toast(r.datos.cambios.length ? 'Datos actualizados' : 'No hubo cambios');
+    if (r.datos.cambios.length) cargarPersonas(estado.personas.pagina);
+  }
+
+  // ---------- Meta general (solo administrador) ----------
+
+  function abrirMeta() {
+    var t = estado.ultimoTablero;
+    $('#meta-valor').value = t && t.general && t.general.meta ? String(t.general.meta) : '';
+    $('[data-error-meta]').textContent = '';
+    $('#dlg-meta').showModal();
+    $('#meta-valor').focus();
+  }
+
+  async function guardarMeta(ev) {
+    ev.preventDefault();
+    var valor = soloDigitos($('#meta-valor').value);
+    if (!valor || Number(valor) < 1) { $('[data-error-meta]').textContent = 'Escriba un número mayor que cero.'; return; }
+    var boton = $('#meta-guardar');
+    boton.disabled = true;
+    var r = await api('guardarMetaGeneral', { meta: valor });
+    boton.disabled = false;
+    if (!r.ok) {
+      $('[data-error-meta]').textContent = r.error.codigo === 'SIN_CONEXION' ? 'Sin señal. Intente cuando vuelva la señal.' : r.error.mensaje;
+      return;
+    }
+    $('#dlg-meta').close();
+    toast('Meta guardada: ' + formatoNumero(r.datos.meta) + ' personas');
+    cargarInicio();
   }
 
   var consultaPersonas = 0;
@@ -1061,7 +1209,7 @@
       var zonas = await obtenerZonas();
       if (zonas) {
         var actual = select.value;
-        select.innerHTML = opcionesZonas(zonas, 'Todas las zonas');
+        select.innerHTML = opcionesZonas(zonas, 'Todos los barrios');
         select.value = actual;
         select.dataset.cargado = '1';
       }
@@ -1296,7 +1444,7 @@
     var f = $('#form-registro');
     f.reset();
     limpiarErroresRegistro();
-    ['cedula', 'nombre_completo', 'telefono', 'id_zona', 'tipo_via', 'numero_via', 'placa', 'complemento', 'referencia_rural'].forEach(function (k) {
+    ['cedula', 'nombre_completo', 'telefono', 'id_zona', 'barrio_otro'].forEach(function (k) {
       if (f[k] && c.datos[k] !== undefined) f[k].value = c.datos[k];
     });
     if (rol() === 'ADMIN' && c.datos.lider_id) f.lider_id.value = c.datos.lider_id;
@@ -1400,6 +1548,22 @@
     });
     $('#reg-nombre').addEventListener('input', function () { errorCampo('nombre_completo', ''); });
     $('#reg-zona').addEventListener('change', alCambiarZona);
+    $('#ep-zona').addEventListener('change', alCambiarZonaEdicion);
+    $('#ep-telefono').addEventListener('input', function (e) { e.target.value = soloDigitos(e.target.value).slice(0, 12); });
+    $('#form-persona').addEventListener('submit', guardarEdicionPersona);
+    $('#ep-cancelar').addEventListener('click', function () { $('#dlg-persona').close(); });
+    $('#form-meta').addEventListener('submit', guardarMeta);
+    $('#meta-cancelar').addEventListener('click', function () { $('#dlg-meta').close(); });
+    $('#meta-valor').addEventListener('input', function (e) { e.target.value = soloDigitos(e.target.value); });
+    $('#per-lista').addEventListener('click', function (e) {
+      var wa = e.target.closest('[data-whatsapp]');
+      if (wa) { registrarContactoPersona(wa.getAttribute('data-whatsapp')); return; }
+      var ed = e.target.closest('[data-editar-persona]');
+      if (ed) abrirEdicionPersona(ed.getAttribute('data-editar-persona'));
+    });
+    $('#inicio-tablero').addEventListener('click', function (e) {
+      if (e.target.closest('[data-cambiar-meta]')) abrirMeta();
+    });
     $('#reg-autoriza').addEventListener('change', function () { errorCampo('autoriza_datos', ''); });
 
     $('#per-buscar').addEventListener('input', debounce(function () { cargarPersonas(1); }, 400));
@@ -1497,6 +1661,8 @@
     formatoCedula: formatoCedula,
     formatoTelefono: formatoTelefono,
     formatoNumero: formatoNumero,
+    nombreCorto: nombreCorto,
+    esAncho: function () { return esAncho(); },
     textoDia: textoDia,
     debounce: debounce,
     mostrarError: mostrarError,

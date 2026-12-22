@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var VERSION = 'f71dfc45a412';
+var VERSION = 'd5df46098d85';
 var PREFIJO = 'turbo2027-';
 var CACHE = PREFIJO + VERSION;
 
@@ -22,6 +22,10 @@ var ARCHIVOS = [
   'cola.js',
   'app.js',
   'usuarios.js',
+  'mapa.js',
+  'vendor/leaflet/leaflet.js',
+  'vendor/leaflet/leaflet.css',
+  'datos/zonas.geojson',
   'manifest.json',
   'fuentes/inter-latin.woff2',
   'fuentes/space-grotesk-latin.woff2',

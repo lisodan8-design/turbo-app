@@ -678,3 +678,47 @@ input::placeholder, textarea::placeholder { color: var(--gris-500); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ===================== Botones pequeños, clave temporal y meta ===================== */
+.boton-mini {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border-radius: 999px;
+  gap: 4px;
+  text-decoration: none;
+}
+.boton-mini svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; flex: none; }
+.acciones-persona { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+
+.clave-caja {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: var(--gris-100); border: 1px dashed var(--gris-500); border-radius: var(--radio-chico);
+  padding: 6px 8px 6px 10px; margin-top: 8px;
+}
+.clave-etiqueta { display: block; font-size: 0.75rem; color: var(--gris-600); }
+.clave-caja code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1rem; font-weight: 700; letter-spacing: 0.05em; }
+.credenciales dd .boton-mini { margin-left: 8px; vertical-align: middle; }
+
+.enlace-meta { min-width: 0; min-height: 32px; padding: 0; text-decoration: underline; text-underline-offset: 2px; }
+
+/* ===================== Mapa ===================== */
+.mapa-intro { margin-top: 0; }
+.mapa-caja { border: 1px solid var(--gris-200); border-radius: var(--radio); overflow: hidden; background: var(--gris-100); margin-bottom: 10px; }
+#mapa { height: 58vh; min-height: 320px; max-height: 560px; font-family: var(--fuente-texto); }
+body.vista-ancha #mapa { height: 62vh; max-height: 720px; }
+.mapa-teselas { filter: grayscale(1) contrast(0.92) brightness(1.03); }
+.leaflet-container a { color: var(--negro); }
+.leaflet-popup-content { margin: 10px 14px; font-size: 0.88rem; line-height: 1.45; }
+.leaflet-popup-content-wrapper { border-radius: var(--radio-chico); }
+.popup-titulo { display: block; font-family: var(--fuente-titulo); font-size: 1rem; margin-bottom: 2px; }
+.popup-linea { display: block; color: var(--gris-800); }
+.mapa-etiqueta { font-family: var(--fuente-texto); font-size: 0.78rem; }
+.leyenda { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 0.8rem; color: var(--gris-600); margin: 4px 0 14px; }
+.leyenda-titulo { font-weight: 600; color: var(--negro); }
+.leyenda-item { display: inline-flex; align-items: center; gap: 5px; }
+.leyenda-item i { display: inline-block; width: 22px; height: 12px; border: 1px solid var(--gris-800); border-radius: 2px; }
+.leyenda-item i.leyenda-cero { background: var(--blanco); border-style: dashed; }
+.mapa-total { margin: -4px 0 8px; font-size: 0.85rem; }
+.enlace-barrio { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--negro); text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--gris-300); text-underline-offset: 3px; }

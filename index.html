@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#111111">
   <meta name="mobile-web-app-capable" content="yes">
@@ -15,6 +15,7 @@
   <link rel="icon" href="iconos/icono-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">
   <link rel="preload" href="fuentes/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="estilos.css">
 </head>
 <body>
@@ -145,51 +146,18 @@
             <p class="error-campo" data-error="telefono"></p>
           </div>
           <div class="campo">
-            <label for="reg-zona">Barrio o vereda</label>
+            <label for="reg-zona">Barrio</label>
             <select id="reg-zona" name="id_zona" required>
               <option value="">Cargando…</option>
             </select>
             <p class="error-campo" data-error="id_zona"></p>
           </div>
 
-          <fieldset class="grupo" id="grupo-barrio" hidden>
-            <legend>Dirección <span class="suave">(opcional)</span></legend>
-            <div class="fila-campos">
-              <div class="campo">
-                <label for="reg-tipo-via">Tipo de vía</label>
-                <select id="reg-tipo-via" name="tipo_via">
-                  <option value="">Seleccione</option>
-                  <option>Calle</option>
-                  <option>Carrera</option>
-                  <option>Diagonal</option>
-                  <option>Transversal</option>
-                  <option>Avenida</option>
-                </select>
-              </div>
-              <div class="campo campo-corto">
-                <label for="reg-numero-via">Número</label>
-                <input id="reg-numero-via" name="numero_via" type="text" maxlength="10" placeholder="10A">
-              </div>
-            </div>
-            <div class="fila-campos">
-              <div class="campo campo-corto">
-                <label for="reg-placa">Placa</label>
-                <input id="reg-placa" name="placa" type="text" maxlength="15" placeholder="5-20">
-              </div>
-              <div class="campo">
-                <label for="reg-complemento">Complemento</label>
-                <input id="reg-complemento" name="complemento" type="text" maxlength="80" placeholder="Apto, casa, local">
-              </div>
-            </div>
-          </fieldset>
-
-          <fieldset class="grupo" id="grupo-vereda" hidden>
-            <legend>Ubicación rural <span class="suave">(opcional)</span></legend>
-            <div class="campo">
-              <label for="reg-referencia">Referencia</label>
-              <textarea id="reg-referencia" name="referencia_rural" maxlength="150" rows="2" placeholder="Finca, sector o punto de referencia"></textarea>
-            </div>
-          </fieldset>
+          <div class="campo" id="campo-barrio-otro" hidden>
+            <label for="reg-barrio-otro">¿Cuál barrio? <span class="suave">(opcional)</span></label>
+            <input id="reg-barrio-otro" name="barrio_otro" type="text" maxlength="60" autocapitalize="words">
+            <p class="error-campo" data-error="barrio_otro"></p>
+          </div>
 
           <div class="campo" id="campo-lider" hidden>
             <label for="reg-lider">Asignar a</label>
@@ -210,7 +178,11 @@
       <!-- MAPA (Fase 3) -->
       <section class="pantalla" id="p-mapa" hidden>
         <h1>Mapa</h1>
-        <div class="aviso">El mapa de avance por barrio y vereda estará disponible próximamente.</div>
+        <p class="suave mapa-intro">Personas registradas por barrio. No se muestran personas ni ubicaciones.</p>
+        <div id="mapa-aviso" aria-live="polite"></div>
+        <div class="mapa-caja"><div id="mapa" role="region" aria-label="Mapa de barrios de Turbo"></div></div>
+        <div class="leyenda" id="mapa-leyenda"></div>
+        <div id="mapa-lista"></div>
       </section>
 
       <!-- PERSONAS -->
@@ -222,8 +194,8 @@
           <input id="per-buscar" type="search" placeholder="Buscar por nombre o cédula" autocomplete="off" maxlength="60">
           <div class="fila-campos">
             <div class="campo">
-              <label class="oculto-visual" for="per-zona">Zona</label>
-              <select id="per-zona"><option value="">Todas las zonas</option></select>
+              <label class="oculto-visual" for="per-zona">Barrio</label>
+              <select id="per-zona"><option value="">Todos los barrios</option></select>
             </div>
             <div class="campo">
               <label class="oculto-visual" for="per-filtro">Filtro</label>
@@ -379,7 +351,7 @@
     <div class="dialogo-contenido texto-legal">
       <h2 id="privacidad-titulo">Aviso de privacidad</h2>
       <p><strong>Responsable:</strong> <span data-config="RESPONSABLE_DATOS"></span>.</p>
-      <p><strong>Datos que se recogen:</strong> cédula, nombre, teléfono, barrio o vereda, dirección o referencia y, si la persona lo permite, la ubicación de su vivienda.</p>
+      <p><strong>Datos que se recogen:</strong> cédula, nombre, teléfono y barrio o vereda.</p>
       <p><strong>Finalidad:</strong> organizar las actividades de la campaña, contactar a la persona por WhatsApp o llamada para informarle sobre la campaña y la jornada electoral, y verificar la calidad de los registros. Los datos no se venden ni se comparten con terceros.</p>
       <p><strong>Dato sensible:</strong> la afinidad política es un dato sensible según la Ley 1581 de 2012. La persona no está obligada a autorizar su tratamiento.</p>
       <p><strong>Derechos:</strong> la persona puede conocer, actualizar, rectificar y pedir la supresión de sus datos, y revocar la autorización en cualquier momento, escribiendo a <span data-config="CONTACTO_PRIVACIDAD"></span>.</p>
@@ -397,9 +369,10 @@
       <p id="cred-texto"></p>
       <dl class="credenciales">
         <dt>Cédula</dt><dd id="cred-cedula"></dd>
-        <dt>Clave temporal</dt><dd id="cred-clave" class="clave-temporal"></dd>
+        <dt>Clave temporal</dt><dd><span id="cred-clave" class="clave-temporal"></span>
+          <button type="button" class="boton boton-secundario boton-mini" id="cred-copiar-clave">Copiar clave</button></dd>
       </dl>
-      <p class="ayuda">Esta clave solo se muestra ahora. Si se pierde, use "Restablecer clave".</p>
+      <p class="ayuda" id="cred-ayuda">Al ingresar con esta clave, el sistema le pide crear una nueva.</p>
     </div>
     <div class="dialogo-pie">
       <a class="boton boton-primario boton-bloque" id="cred-whatsapp" target="_blank" rel="noopener noreferrer">Enviar por WhatsApp</a>
@@ -437,12 +410,74 @@
     </div>
   </dialog>
 
+  <!-- META GENERAL (solo administrador) -->
+  <dialog id="dlg-meta" class="dialogo dialogo-chico" aria-labelledby="meta-titulo">
+    <form id="form-meta" novalidate>
+      <div class="dialogo-contenido">
+        <h2 id="meta-titulo">Meta general</h2>
+        <p class="suave">Total de personas que la campaña espera registrar. Solo la ve el administrador.</p>
+        <div class="campo">
+          <label for="meta-valor">Meta de personas</label>
+          <input id="meta-valor" name="meta" type="text" inputmode="numeric" maxlength="9" required>
+          <p class="error-campo" data-error-meta></p>
+        </div>
+      </div>
+      <div class="dialogo-pie dialogo-pie-fila">
+        <button type="button" class="boton boton-secundario" id="meta-cancelar">Cancelar</button>
+        <button type="submit" class="boton boton-primario" id="meta-guardar">Guardar meta</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- EDITAR PERSONA -->
+  <dialog id="dlg-persona" class="dialogo" aria-labelledby="ep-titulo">
+    <form id="form-persona" novalidate autocomplete="off">
+      <div class="dialogo-contenido">
+        <h2 id="ep-titulo">Editar persona</h2>
+        <div class="campo">
+          <label for="ep-cedula">Cédula</label>
+          <input id="ep-cedula" name="cedula" type="text" inputmode="numeric" maxlength="16">
+          <p class="ayuda" id="ep-cedula-ayuda">Solo el administrador puede cambiar la cédula.</p>
+          <p class="error-campo" data-error-ep="cedula"></p>
+        </div>
+        <div class="campo">
+          <label for="ep-nombre">Nombre completo</label>
+          <input id="ep-nombre" name="nombre_completo" type="text" maxlength="120" autocapitalize="words" required>
+          <p class="error-campo" data-error-ep="nombre_completo"></p>
+        </div>
+        <div class="campo">
+          <label for="ep-telefono">Teléfono o WhatsApp</label>
+          <input id="ep-telefono" name="telefono" type="tel" inputmode="numeric" maxlength="18" required>
+          <p class="error-campo" data-error-ep="telefono"></p>
+        </div>
+        <div class="campo">
+          <label for="ep-zona">Barrio</label>
+          <select id="ep-zona" name="id_zona" required></select>
+          <p class="error-campo" data-error-ep="id_zona"></p>
+        </div>
+        <div class="campo" id="ep-campo-otro" hidden>
+          <label for="ep-barrio-otro">¿Cuál barrio? <span class="suave">(opcional)</span></label>
+          <input id="ep-barrio-otro" name="barrio_otro" type="text" maxlength="60" autocapitalize="words">
+          <p class="error-campo" data-error-ep="barrio_otro"></p>
+        </div>
+        <p class="ayuda">El cambio queda guardado en la actividad, con quién lo hizo y cuándo.</p>
+        <p class="error-formulario" id="ep-error" role="alert" hidden></p>
+      </div>
+      <div class="dialogo-pie dialogo-pie-fila">
+        <button type="button" class="boton boton-secundario" id="ep-cancelar">Cancelar</button>
+        <button type="submit" class="boton boton-primario" id="ep-guardar">Guardar cambios</button>
+      </div>
+    </form>
+  </dialog>
+
   <div class="mensaje-emergente" id="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="config.js"></script>
   <script src="api.js"></script>
   <script src="cola.js"></script>
   <script src="app.js"></script>
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="mapa.js"></script>
   <script src="usuarios.js"></script>
 </body>
 </html>
