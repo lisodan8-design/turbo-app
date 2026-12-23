@@ -9,7 +9,7 @@
  */
 'use strict';
 
-var VERSION = 'ec43903ff9cf';
+var VERSION = '27961fc71569';
 var PREFIJO = 'turbo2027-';
 var CACHE = PREFIJO + VERSION;
 

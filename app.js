@@ -288,6 +288,30 @@
     return nombre;
   }
 
+  // ---------- Menú inferior: se esconde al bajar y vuelve al subir (solo celular) ----------
+  var ultimoDesplazamiento = 0;
+  var desplazamientoPendiente = false;
+  function mostrarMenuInferior() {
+    $('#navegacion').classList.remove('nav-oculta');
+    ultimoDesplazamiento = window.pageYOffset;
+  }
+  function revisarDesplazamiento() {
+    desplazamientoPendiente = false;
+    var y = window.pageYOffset;
+    var cambio = y - ultimoDesplazamiento;
+    if (Math.abs(cambio) < 8) return;
+    var alFinal = window.innerHeight + y >= document.documentElement.scrollHeight - 4;
+    var menuLateral = document.body.classList.contains('vista-ancha') && window.matchMedia('(min-width: 1024px)').matches;
+    var esconder = cambio > 0 && y > 80 && !alFinal && !menuLateral;
+    $('#navegacion').classList.toggle('nav-oculta', esconder);
+    ultimoDesplazamiento = y;
+  }
+  function alDesplazar() {
+    if (desplazamientoPendiente) return;
+    desplazamientoPendiente = true;
+    window.requestAnimationFrame(revisarDesplazamiento);
+  }
+
   function mostrarPantalla(solicitada) {
     var nombre = pantallaPermitida(solicitada);
     if (nombre !== solicitada) {
@@ -312,6 +336,7 @@
       if (activo) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     window.scrollTo(0, 0);
+    mostrarMenuInferior();
     if (nombre !== 'registrar' && estado.corrigiendo) cancelarCorreccion();
     if (nombre !== 'inicio') clearTimeout(temporizadorTablero);
 
@@ -1609,6 +1634,9 @@
     });
 
     window.addEventListener('hashchange', function () { mostrarPantalla(rutaActual()); });
+    window.addEventListener('scroll', alDesplazar, { passive: true });
+    // Si se llega al menú con el teclado estando escondido, se muestra.
+    $('#navegacion').addEventListener('focusin', mostrarMenuInferior);
     // Al pasar de celular a computador (o girar una tableta), se vuelve a dibujar el tablero.
     var alCambiarAncho = function () {
       if (estado.ultimoTablero && !$('#p-inicio').hidden) pintarTablero(estado.ultimoTablero);
