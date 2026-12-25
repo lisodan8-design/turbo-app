@@ -405,7 +405,9 @@ input::placeholder, textarea::placeholder { color: var(--gris-500); }
   width: calc(100% - 28px);
   max-width: 440px;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  /* 4 opciones para el líder, 5 para administrador y coordinadores (Líderes). Lo oculto no ocupa columna. */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   height: var(--alto-nav);
   padding: 0 6px;
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -745,3 +747,125 @@ body.vista-ancha #mapa { height: 62vh; max-height: 720px; }
 .mapa-total { margin: -4px 0 8px; font-size: 0.85rem; }
 .enlace-barrio { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--negro); text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--gris-300); text-underline-offset: 3px; }
 .leyenda-nota { flex-basis: 100%; color: var(--gris-600); }
+
+/* ===================== Puesto de votación, mesa y Líderes ===================== */
+
+/* Barra apilada en grises: con puesto y mesa, con puesto sin mesa, falta el puesto. */
+.apilada { display: flex; gap: 2px; height: 10px; border-radius: 999px; overflow: hidden; background: var(--gris-100); margin-top: 10px; }
+.apilada > span { display: flex; align-items: center; justify-content: center; min-width: 0; overflow: hidden; font-size: 0.78rem; font-weight: 700; }
+.apilada-gruesa { height: 30px; border-radius: 8px; margin-top: 12px; }
+.seg-completo { background: var(--negro); color: var(--blanco); }
+.seg-mesa { background: #8c8c8c; color: var(--blanco); }
+.seg-puesto { background: var(--gris-200); color: var(--negro); }
+.leyenda-votacion { list-style: none; margin: 12px 0 0; padding: 0; }
+.leyenda-votacion li { display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 0.92rem; }
+.leyenda-votacion i { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+.leyenda-votacion i.seg-puesto { border: 1px solid var(--gris-300); }
+.leyenda-votacion span { flex: 1; }
+.leyenda-votacion b { font-variant-numeric: tabular-nums; }
+.votacion-cabecera { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.votacion-cabecera h2 { margin: 0; }
+.votacion-cabecera .suave { font-size: 0.85rem; }
+.cta-votacion { display: flex; align-items: center; gap: 12px; margin: 14px 0 0; padding: 12px 14px; border-radius: var(--radio); background: var(--gris-100); }
+.cta-votacion > span { flex: 1; font-size: 0.85rem; color: var(--gris-600); }
+.cta-votacion strong { display: block; color: var(--negro); font-size: 0.95rem; }
+.cta-votacion .boton { flex: none; }
+.cta-sola, .tarjeta-votacion > p.cta-votacion { margin: 0; padding: 0; background: none; }
+
+/* Votantes: los tres cuadros con cantidades, que también filtran. */
+.linea-votacion { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.linea-votacion .boton-texto { min-width: 0; text-decoration: underline; }
+.cuadros-votacion { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 12px; }
+.cuadros-votacion button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-height: 64px; padding: 8px 4px; border: 1px solid var(--gris-200); border-radius: var(--radio);
+  background: var(--blanco); color: var(--negro); font: inherit; cursor: pointer;
+}
+.cuadros-votacion button b { font-family: var(--fuente-titulo); font-size: 1.4rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.cuadros-votacion button span { font-size: 0.72rem; font-weight: 600; color: var(--gris-600); text-align: center; }
+.cuadros-votacion button.cuadro-punteado { border-style: dashed; border-color: var(--gris-500); }
+.cuadros-votacion button.activo { background: var(--negro); border-color: var(--negro); color: var(--blanco); }
+.cuadros-votacion button.activo span { color: var(--gris-200); }
+.cuadros-votacion button:focus-visible { outline: 3px solid var(--negro); outline-offset: 2px; }
+
+/* Tarjeta del votante: los seis datos siempre a la vista. */
+.votante .persona-cabecera { margin-bottom: 8px; }
+.votante-lider { font-size: 0.78rem; color: var(--gris-600); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
+.datos-votante { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 0; }
+.datos-votante > div { min-width: 0; }
+.datos-votante .dato-ancho { grid-column: 1 / -1; }
+.datos-votante .dato-puesto { grid-column: 1 / 2; }
+.datos-votante dt { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gris-600); }
+.datos-votante dd { margin: 0; font-size: 0.95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.datos-votante .dato-puesto dd { white-space: normal; }
+.falta { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 1px 8px; border: 1px dashed var(--gris-500); border-radius: 999px; color: var(--gris-600); background: var(--blanco); }
+.boton-completar { background: var(--negro); color: var(--blanco); border-color: var(--negro); }
+.boton-icono { width: 34px; padding: 0; justify-content: center; }
+
+/* Cabecera del líder elegido en Líderes. */
+.volver { min-width: 0; padding: 0; margin-bottom: 6px; color: var(--gris-600); }
+.cabecera-lider { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.cabecera-lider h1 { margin: 0; }
+.dato-lider { margin: 2px 0 0; font-size: 0.9rem; }
+.cabecera-lider .boton { flex: none; margin-top: 6px; }
+
+/* Líderes. */
+.pastillas { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+.pastillas button {
+  min-height: 36px; padding: 6px 14px; border: 1px solid var(--gris-300); border-radius: 999px;
+  background: var(--blanco); color: var(--negro); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+}
+.pastillas button[aria-pressed="true"] { background: var(--negro); border-color: var(--negro); color: var(--blanco); }
+.lista-lideres { list-style: none; margin: 0; padding: 0; }
+.lista-lideres > li { margin-bottom: 10px; }
+.tarjeta-lider { display: block; width: 100%; margin: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.tarjeta-lider:hover { border-color: var(--gris-500); }
+.tarjeta-lider:focus-visible { outline: 3px solid var(--negro); outline-offset: 2px; }
+.lider-cabecera { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.lider-cabecera strong { font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lider-total { flex: none; font-weight: 700; }
+.lider-detalle { display: block; font-size: 0.85rem; color: var(--gris-600); margin-top: 2px; }
+.tabla-lideres .col-barra { width: 28%; min-width: 160px; }
+.tabla-lideres .apilada { margin: 0; }
+.enlace-lider { font-weight: 600; text-align: left; }
+
+/* Editar votante: buscador del puesto, consulta en la Registraduría y mesa. */
+.campo-puesto { position: relative; }
+.resultados-puesto {
+  list-style: none; margin: 4px 0 0; padding: 4px; max-height: 220px; overflow-y: auto;
+  border: 1px solid var(--gris-300); border-radius: var(--radio-chico); background: var(--blanco);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+}
+.resultados-puesto li { padding: 10px 12px; border-radius: 6px; cursor: pointer; font-size: 0.92rem; }
+.resultados-puesto li:hover, .resultados-puesto li:focus { background: var(--gris-100); outline: none; }
+.resultados-puesto li.sin-resultados { cursor: default; color: var(--gris-600); }
+.resultados-puesto mark { background: none; color: inherit; font-weight: 700; text-decoration: underline; }
+.consulta-puesto { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; padding: 10px 12px; border: 1px dashed var(--gris-500); border-radius: var(--radio); background: var(--gris-50); }
+.consulta-puesto p { flex: 1; margin: 0; font-size: 0.8rem; color: var(--gris-600); line-height: 1.35; }
+.consulta-puesto strong { display: block; color: var(--negro); font-size: 0.88rem; }
+.consulta-puesto .boton { flex: none; }
+.campo-mesa { max-width: 170px; }
+.nota-registro { text-align: center; margin-top: 10px; }
+/* Filtros de Votantes: de a dos por fila en el celular. */
+#p-personas .fila-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+
+@media (min-width: 1024px) {
+  body.vista-ancha .tarjeta-votacion { margin-bottom: 14px; }
+  body.vista-ancha #p-personas .filtros { grid-template-columns: 1fr; gap: 10px; }
+  body.vista-ancha #p-personas .fila-campos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  body.vista-ancha .cuadros-votacion { grid-template-columns: repeat(3, minmax(0, 220px)); }
+  body.vista-ancha .tabla-fija { table-layout: fixed; font-size: 0.86rem; }
+  body.vista-ancha .tabla-fija td { overflow: hidden; text-overflow: ellipsis; }
+  body.vista-ancha .tabla-fija th:nth-child(1) { width: 22%; }
+  body.vista-ancha .tabla-fija th:nth-child(2), body.vista-ancha .tabla-fija th:nth-child(3) { width: 11%; }
+  body.vista-ancha .tabla-fija th:nth-child(4) { width: 11%; }
+  body.vista-ancha .tabla-fija th:nth-child(5) { width: 20%; }
+  body.vista-ancha .tabla-fija th:nth-child(6) { width: 6%; }
+  body.vista-ancha .tabla-fija.con-lider th:nth-child(1) { width: 19%; }
+  body.vista-ancha .tabla-fija.con-lider th:nth-child(5) { width: 17%; }
+  body.vista-ancha .tabla-fija.con-lider th:nth-child(7) { width: 12%; }
+  body.vista-ancha .tabla-fija th:last-child { width: 88px; }
+  body.vista-ancha .tabla-fija .col-acciones { text-align: right; overflow: visible; }
+  body.vista-ancha .tabla-fija .col-acciones .boton { margin-left: 4px; }
+  body.vista-ancha .tabla-fija .falta { font-size: 0.72rem; }
+}

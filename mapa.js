@@ -27,7 +27,7 @@
   };
 
   function formatoPersonas(n) {
-    return n === 1 ? '1 persona' : A.formatoNumero(n) + ' personas';
+    return n === 1 ? '1 votante' : A.formatoNumero(n) + ' votantes';
   }
 
   // ---------- Datos ----------
@@ -126,7 +126,7 @@
   function pintarLeyenda() {
     var cont = $('#mapa-leyenda');
     if (!m.conteos) { cont.innerHTML = ''; return; }
-    var partes = ['<span class="leyenda-titulo">Personas:</span>',
+    var partes = ['<span class="leyenda-titulo">Votantes:</span>',
       '<span class="leyenda-item"><i class="leyenda-cero"></i>0</span>'];
     var desde = 1;
     m.pasos.forEach(function (hasta, i) {
@@ -146,7 +146,7 @@
     if (!zonas) { cont.innerHTML = ''; return; }
     var conPersonas = zonas.filter(function (z) { return z.personas > 0; });
     if (!conPersonas.length) {
-      cont.innerHTML = '<div class="tarjeta"><h2>Barrios con más personas</h2><p class="suave">Todavía no hay personas registradas.</p></div>';
+      cont.innerHTML = '<div class="tarjeta"><h2>Barrios con más votantes</h2><p class="suave">Todavía no hay votantes registrados.</p></div>';
       return;
     }
     var items = conPersonas.map(function (z, i) {
@@ -166,7 +166,7 @@
       ? '<button type="button" class="boton-texto ver-todos" data-mapa-ver-todos>' +
         (m.listaAbierta ? 'Ver menos' : 'Ver los ' + conPersonas.length + ' barrios') + '</button>'
       : '';
-    cont.innerHTML = '<div class="tarjeta ranking-bloque"><h2>Barrios con más personas</h2>' +
+    cont.innerHTML = '<div class="tarjeta ranking-bloque"><h2>Barrios con más votantes</h2>' +
       '<p class="suave mapa-total">' + esc(formatoPersonas(total)) + ' en total</p>' +
       '<ol class="ranking">' + items.join('') + '</ol>' + boton + '</div>';
   }

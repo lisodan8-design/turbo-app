@@ -1,7 +1,7 @@
 /**
  * app.js
  * Navegación, sesión y pantallas principales: ingreso, clave obligatoria, condiciones,
- * inicio (tablero), registro de personas, lista de personas y cambio de clave.
+ * inicio (tablero), registro de votantes, lista de votantes (con puesto de votación y mesa) y cambio de clave.
  * También la cola de registros sin señal (con cola.js), el indicador de conexión y la instalación de la app.
  * Expone window.App con funciones compartidas por otras pantallas (usuarios.js).
  */
@@ -10,12 +10,16 @@
 
   var CLAVE_SESION = 'campana_sesion';
   var CLAVE_ZONAS = 'campana_zonas';
+  var CLAVE_PUESTOS = 'campana_puestos';
+  // Consulta oficial del puesto de votación. No recibe datos en el enlace: la app solo copia la cédula.
+  var URL_CONSULTA_PUESTO = 'https://consultacenso.registraduria.gov.co/';
   var CLAVE_INSTALAR_OCULTO = 'campana_instalar_oculto';
   var REINTENTO_COLA_MS = 60000;
   var INTERVALO_TABLERO_MS = 60000; // Inicio se actualiza solo cada minuto (administrador y coordinadores).
   var NOMBRES_ROL = { ADMIN: 'Administrador', COORDINADOR: 'Coordinador', LIDER: 'Líder' };
-  var PANTALLAS_CON_NAV = ['inicio', 'registrar', 'mapa', 'personas', 'clave', 'usuarios', 'usuario-nuevo'];
-  var PANTALLAS_GESTION = ['usuarios', 'usuario-nuevo'];
+  var PANTALLAS_CON_NAV = ['inicio', 'registrar', 'mapa', 'personas', 'lideres', 'clave', 'usuarios', 'usuario-nuevo'];
+  var PANTALLAS_GESTION = ['usuarios', 'usuario-nuevo', 'lideres'];
+  var TEXTOS_VOTACION = { completos: 'completos', falta_mesa: 'les falta la mesa', falta_puesto: 'les falta el puesto' };
   var CONSULTA_ANCHO = window.matchMedia('(min-width: 1024px)');
 
   var estado = {
@@ -29,6 +33,11 @@
     tablas: {},
     pendientes: [],      // Registros de la cola de este usuario (pendientes y rechazados).
     itemsPersonas: {},   // Personas de la página actual, para editarlas.
+    puestos: null,       // Puestos de votación (se guardan en el teléfono).
+    votacion: '',        // Filtro de Votantes: completos, falta_mesa o falta_puesto.
+    ultimosConteos: null, // Conteos de los tres cuadros de Votantes.
+    liderVotantes: null, // Líder elegido en la pantalla Líderes (Votantes muestra solo los suyos).
+    lideresFiltro: null, // { lideres, coordinadores } para los filtros de Votantes.
     ultimaConsultaTablero: 0, // Hora (ms) de la última vez que se pidieron las cifras.
     corrigiendo: null    // Registro rechazado que se está corrigiendo en el formulario.
   };
@@ -176,8 +185,17 @@
     ['#reg-zona', '#per-zona'].forEach(function (s) { delete $(s).dataset.cargado; });
     $('#per-buscar').value = '';
     $('#per-filtro').value = '';
-    $('#per-zona').innerHTML = '<option value="">Todos los barrios</option>';
+    $('#per-zona').innerHTML = '<option value="">Barrios</option>';
+    $('#per-lider').innerHTML = '<option value="">Líderes</option>';
+    $('#per-coordinador').innerHTML = '<option value="">Coordinadores</option>';
+    $('#per-tabla').innerHTML = '';
+    $('#per-lider-cabecera').hidden = true;
     estado.itemsPersonas = {};
+    estado.puestos = null;
+    estado.votacion = '';
+    estado.ultimosConteos = null;
+    estado.liderVotantes = null;
+    estado.lideresFiltro = null;
     ['#dlg-persona', '#dlg-meta'].forEach(function (d) { if ($(d).open) $(d).close(); });
     $('#per-lista').innerHTML = '';
     $('#per-conteo').textContent = '';
@@ -330,6 +348,7 @@
       $('#nav-rol').textContent = NOMBRES_ROL[estado.sesion.usuario.rol] || '';
     }
     var navActivo = nombre === 'usuario-nuevo' ? 'usuarios' : nombre;
+    if (nombre === 'personas' && estado.liderVotantes) navActivo = 'lideres';
     $$('[data-nav]').forEach(function (a) {
       var activo = a.getAttribute('data-nav') === navActivo;
       a.classList.toggle('activo', activo);
@@ -547,7 +566,7 @@
     { campo: 'posicion', titulo: '#', tipo: 'pos' },
     { campo: 'nombre', titulo: 'Coordinador', tipo: 'nombre' },
     { campo: 'lideres_activos', titulo: 'Líderes', tipo: 'num' },
-    { campo: 'personas', titulo: 'Personas', tipo: 'num' },
+    { campo: 'personas', titulo: 'Votantes', tipo: 'num' },
     { campo: 'hoy', titulo: 'Hoy', tipo: 'num' },
     { campo: 'semana', titulo: 'Semana', tipo: 'num' },
     { campo: 'inactivos', titulo: 'Inactivos', tipo: 'num' }
@@ -560,7 +579,7 @@
     ];
     if (conCoordinador) cols.push({ campo: 'coordinador', titulo: 'Coordinador', tipo: 'persona' });
     return cols.concat([
-      { campo: 'personas', titulo: 'Personas', tipo: 'num' },
+      { campo: 'personas', titulo: 'Votantes', tipo: 'num' },
       { campo: 'hoy', titulo: 'Hoy', tipo: 'num' },
       { campo: 'semana', titulo: 'Semana', tipo: 'num' },
       { campo: 'ultimo_registro', titulo: 'Último registro', tipo: 'dia' }
@@ -650,6 +669,50 @@
       '<ul class="lista-avisos">' + lista.html + '</ul>' + lista.boton + '</div>';
   }
 
+  // ---------- Datos de votación (solo cantidades, sin porcentajes) ----------
+
+  /** Barra apilada en grises: con puesto y mesa, con puesto sin mesa, falta el puesto. */
+  function barraVotacion(v, gruesa) {
+    var total = v.completos + v.falta_mesa + v.falta_puesto;
+    if (!total) return '';
+    var seg = function (n, clase) {
+      return n ? '<span class="' + clase + '" data-ancho="' + (n * 100 / total) + '">' + (gruesa ? esc(formatoNumero(n)) : '') + '</span>' : '';
+    };
+    return '<div class="apilada' + (gruesa ? ' apilada-gruesa' : '') + '" role="img" aria-label="' +
+      esc(formatoNumero(v.completos) + ' con puesto y mesa, ' + formatoNumero(v.falta_mesa) + ' con puesto sin mesa, ' + formatoNumero(v.falta_puesto) + ' sin puesto') + '">' +
+      seg(v.completos, 'seg-completo') + seg(v.falta_mesa, 'seg-mesa') + seg(v.falta_puesto, 'seg-puesto') + '</div>';
+  }
+
+  function leyendaVotacion(v) {
+    var fila = function (clase, texto, n) {
+      return '<li><i class="' + clase + '" aria-hidden="true"></i><span>' + esc(texto) + '</span><b>' + esc(formatoNumero(n)) + '</b></li>';
+    };
+    return '<ul class="leyenda-votacion">' + fila('seg-completo', 'Con puesto y mesa', v.completos) +
+      fila('seg-mesa', 'Con puesto, falta la mesa', v.falta_mesa) + fila('seg-puesto', 'Falta el puesto', v.falta_puesto) + '</ul>';
+  }
+
+  /** Líder: aviso con acción. Administrador y coordinador: gráfica y botón a Líderes. */
+  function tarjetaVotacion(t) {
+    var v = t.votacion;
+    if (!v) return '';
+    var faltan = v.falta_mesa + v.falta_puesto;
+    if (t.rol === 'LIDER') {
+      if (!v.total) return '';
+      if (!faltan) return '<div class="tarjeta tarjeta-votacion"><p class="cta-votacion"><span><strong>Todos sus votantes tienen puesto y mesa</strong></span></p></div>';
+      return '<div class="tarjeta tarjeta-votacion"><div class="cta-votacion cta-sola"><span><strong>' +
+        esc(faltan === 1 ? '1 votante por completar' : formatoNumero(faltan) + ' votantes por completar') +
+        '</strong>Les falta puesto o mesa</span><a href="#personas" class="boton boton-primario boton-mini" data-ir-votantes>Ver en Votantes</a></div></div>';
+    }
+    var cta = faltan
+      ? '<div class="cta-votacion"><span><strong>' + esc(formatoNumero(faltan) + (faltan === 1 ? ' votante sin puesto o mesa' : ' votantes sin puesto o mesa')) + '</strong>' +
+        esc(t.rol === 'ADMIN' ? 'Vea por coordinador y líder' : 'Vea qué líder los tiene') + '</span>' +
+        '<a href="#lideres" class="boton boton-primario boton-mini">Ver líderes</a></div>'
+      : '';
+    return '<div class="tarjeta tarjeta-votacion"><div class="votacion-cabecera"><h2>Datos de votación</h2>' +
+      '<span class="suave">' + esc(formatoNumero(v.total) + (v.total === 1 ? ' votante' : ' votantes')) + '</span></div>' +
+      (v.total ? barraVotacion(v, true) + leyendaVotacion(v) : '<p class="suave">Todavía no hay votantes.</p>') + cta + '</div>';
+  }
+
   function pintarTablero(t) {
     estado.ultimoTablero = t;
     var ancho = esAncho();
@@ -660,11 +723,11 @@
     var tituloSerie = 'Mis registros por día';
 
     if (t.rol === 'LIDER') {
-      kpis += tarjetaAvance('Mis personas', t.propio.personas, 0, null, detalleDiaSemana(t.propio));
+      kpis += tarjetaAvance('Mis votantes', t.propio.personas, 0, null, detalleDiaSemana(t.propio));
     } else if (t.rol === 'COORDINADOR') {
       resumen = t.equipo;
       tituloSerie = 'Registros de mi equipo por día';
-      kpis += tarjetaAvance('Personas de mi equipo', t.equipo.personas, 0, null,
+      kpis += tarjetaAvance('Votantes de mi equipo', t.equipo.personas, 0, null,
         ancho ? '' : detalleDiaSemana(t.equipo) + ' · ' + (t.equipo.lideres_activos === 1 ? '1 líder activo' : t.equipo.lideres_activos + ' líderes activos'));
       if (ancho) kpis += tarjetaCifra(formatoNumero(t.equipo.lideres_activos), 'líderes activos', '');
       avisos = bloqueInactivos(t.inactivos, false);
@@ -674,7 +737,7 @@
     } else {
       resumen = t.general;
       tituloSerie = 'Registros por día';
-      kpis += tarjetaAvance('Personas registradas', t.general.personas, t.general.meta, t.general.porcentaje, ancho ? '' : detalleDiaSemana(t.general), true);
+      kpis += tarjetaAvance('Votantes registrados', t.general.personas, t.general.meta, t.general.porcentaje, ancho ? '' : detalleDiaSemana(t.general), true);
       kpis += tarjetaAvance('Líderes activos', t.lideres.activos, 0, null, '');
       avisos = bloqueInactivos(t.inactivos, true);
       rankings = ancho
@@ -686,13 +749,14 @@
     if (ancho && resumen) kpis += tarjetaCifra(formatoNumero(resumen.hoy), 'registros hoy', formatoNumero(resumen.semana) + ' esta semana');
 
     var serie = tarjetaSerie(t.serie_dias, tituloSerie);
+    var votacion = tarjetaVotacion(t);
     if (ancho) {
       var lateral = avisos || '<div class="aviso aviso-ok"><p class="aviso-titulo">Sin alertas</p><p>Todos los líderes han registrado en los últimos 7 días.</p></div>';
-      $('#inicio-tablero').innerHTML = '<div class="kpis kpis-' + (t.rol === 'LIDER' ? 2 : 4) + '">' + kpis + '</div>' +
+      $('#inicio-tablero').innerHTML = '<div class="kpis kpis-' + (t.rol === 'LIDER' ? 2 : 4) + '">' + kpis + '</div>' + votacion +
         '<div class="fila-doble">' + serie + '<div class="columna-alertas"><h2 class="titulo-seccion">Alertas</h2>' + lateral + '</div></div>';
       $('#inicio-avisos').innerHTML = '';
     } else {
-      $('#inicio-tablero').innerHTML = kpis + serie;
+      $('#inicio-tablero').innerHTML = kpis + votacion + serie;
       $('#inicio-avisos').innerHTML = avisos;
     }
     $('#inicio-rankings').innerHTML = rankings;
@@ -779,7 +843,7 @@
       if (r.error.codigo === 'SIN_SESION') return;
       var sinSenal = r.error.codigo === 'SIN_CONEXION';
       var mensaje = sinSenal
-        ? 'Sin señal. Las cifras se actualizan cuando vuelva la señal. Puede seguir registrando personas: quedan guardadas en el teléfono.'
+        ? 'Sin señal. Las cifras se actualizan cuando vuelva la señal. Puede seguir registrando votantes: quedan guardadas en el teléfono.'
         : r.error.mensaje;
       // Si todavía no hay cifras en pantalla, el aviso va en su lugar; si ya hay, se conservan y se avisa aparte.
       if (tablero.querySelector('.cargando') || !estado.ultimoTablero) tablero.innerHTML = '<div class="aviso">' + esc(mensaje) + '</div>';
@@ -968,7 +1032,7 @@
     else if (/[0-9<>{}\[\]\\]/.test(d.nombre_completo)) errores.nombre_completo = 'El nombre tiene caracteres no permitidos.';
     if (!/^3\d{9}$/.test(d.telefono)) errores.telefono = 'El teléfono debe tener 10 dígitos y empezar por 3.';
     if (!d.id_zona) errores.id_zona = 'Seleccione un barrio o vereda de la lista.';
-    if (!d.autoriza_datos) errores.autoriza_datos = 'La persona debe autorizar el tratamiento de sus datos.';
+    if (!d.autoriza_datos) errores.autoriza_datos = 'El votante debe autorizar el tratamiento de sus datos.';
     return errores;
   }
 
@@ -1013,18 +1077,18 @@
       await guardarEnCola(d);
       estado.enviando = false;
       boton.disabled = false;
-      boton.textContent = 'Registrar persona';
+      boton.textContent = 'Registrar votante';
       return;
     }
     estado.enviando = false;
     boton.disabled = false;
-    boton.textContent = 'Registrar persona';
+    boton.textContent = 'Registrar votante';
 
     // Si hubo reintento y el primer envío sí llegó, el servidor responde que ya está en su lista.
     var exito = r.ok || (r.error && r.error.codigo === 'CEDULA_PROPIA' && r.intentos > 1);
     if (exito) {
       await terminarCorreccion();
-      toast('Persona registrada');
+      toast('Votante registrado');
       reiniciarFormularioRegistro();
       return;
     }
@@ -1045,33 +1109,94 @@
   // =====================================================================
 
   function filtrosPersonas() {
-    return {
+    var d = {
       buscar: $('#per-buscar').value.trim(),
       id_zona: $('#per-zona').value,
-      filtro: $('#per-filtro').value
+      filtro: $('#per-filtro').value,
+      votacion: estado.votacion
     };
+    if (estado.liderVotantes) d.lider_id = estado.liderVotantes.id;
+    else if (esRolGestion()) {
+      d.lider_id = $('#per-lider').value;
+      if (rol() === 'ADMIN') d.coordinador_id = $('#per-coordinador').value;
+    }
+    return d;
+  }
+
+  /** Dato de la tarjeta del votante; si está vacío muestra "Falta". */
+  function datoVotante(titulo, valor, clase) {
+    return '<div' + (clase ? ' class="' + clase + '"' : '') + '><dt>' + esc(titulo) + '</dt><dd>' +
+      (valor ? '<span title="' + esc(valor) + '">' + esc(valor) + '</span>' : '<span class="falta">Falta</span>') + '</dd></div>';
+  }
+
+  /** Botón de editar: si falta puesto o mesa dice qué completar (negro). */
+  function botonEditar(p, compacto) {
+    var texto = p.votacion === 'falta_puesto' ? 'Completar puesto' : (p.votacion === 'falta_mesa' ? 'Completar mesa' : 'Editar');
+    var completar = p.votacion !== 'completo';
+    var clase = completar ? 'boton boton-mini boton-completar' : 'boton boton-secundario boton-mini';
+    var foco = p.votacion === 'falta_mesa' ? 'mesa' : (p.votacion === 'falta_puesto' ? 'puesto' : '');
+    return '<button type="button" class="' + clase + (compacto ? ' boton-icono' : '') + '" data-editar-persona="' + esc(p.id) + '"' +
+      (foco ? ' data-foco="' + foco + '"' : '') + ' title="' + esc(texto) + '" aria-label="' + esc(texto + ': ' + p.nombre_completo) + '">' +
+      ICONO_EDITAR + (compacto ? '' : esc(texto)) + '</button>';
+  }
+
+  function botonWhatsApp(p, compacto) {
+    return '<a class="boton boton-secundario boton-mini' + (compacto ? ' boton-icono' : '') + '" href="' + esc(enlaceWhatsApp(p.telefono)) +
+      '" target="_blank" rel="noopener noreferrer" data-whatsapp="' + esc(p.id) + '" title="WhatsApp"' +
+      ' aria-label="Escribir por WhatsApp a ' + esc(p.nombre_completo) + '">' + ICONO_WHATSAPP + (compacto ? '' : 'WhatsApp') + '</a>';
   }
 
   function itemPersona(p) {
-    var verif = p.verificacion && p.verificacion !== 'sin verificar'
-      ? '<span class="chip chip-borde">' + esc(p.verificacion.charAt(0).toUpperCase() + p.verificacion.slice(1)) + '</span>'
-      : '';
-    var lineas = [
-      'C.C. ' + esc(formatoCedula(p.cedula)) + ' · ' + esc(formatoTelefono(p.telefono)),
-      esc(p.zona)
-    ];
-    if (p.lider !== undefined) lineas.push('Líder: <span title="' + esc(p.lider) + '">' + esc(p.lider ? nombreCorto(p.lider) : 'Sin asignar') + '</span>');
     estado.itemsPersonas[p.id] = p;
-    return '<li class="tarjeta persona">' +
-      '<div class="persona-cabecera"><strong>' + esc(p.nombre_completo) + '</strong>' +
-      '<span class="chips"><span class="chip">Enviado</span>' + verif + '</span></div>' +
-      lineas.map(function (l) { return '<p class="persona-linea">' + l + '</p>'; }).join('') +
-      '<div class="acciones-persona">' +
-      '<a class="boton boton-secundario boton-mini" href="' + esc(enlaceWhatsApp(p.telefono)) + '" target="_blank" rel="noopener noreferrer"' +
-      ' data-whatsapp="' + esc(p.id) + '" aria-label="Escribir por WhatsApp a ' + esc(p.nombre_completo) + '">' + ICONO_WHATSAPP + 'WhatsApp</a>' +
-      '<button type="button" class="boton boton-secundario boton-mini" data-editar-persona="' + esc(p.id) + '"' +
-      ' aria-label="Editar datos de ' + esc(p.nombre_completo) + '">' + ICONO_EDITAR + 'Editar</button>' +
-      '</div></li>';
+    var lider = p.lider !== undefined && !estado.liderVotantes
+      ? '<span class="votante-lider" title="' + esc(p.lider) + '">Líder: ' + esc(p.lider ? nombreCorto(p.lider) : 'Sin asignar') + '</span>'
+      : '';
+    return '<li class="tarjeta persona votante">' +
+      '<div class="persona-cabecera"><strong>' + esc(p.nombre_completo) + '</strong>' + lider + '</div>' +
+      '<dl class="datos-votante">' +
+      datoVotante('Cédula', formatoCedula(p.cedula)) +
+      datoVotante('Teléfono', formatoTelefono(p.telefono)) +
+      datoVotante('Barrio', p.zona, 'dato-ancho') +
+      datoVotante('Puesto de votación', p.puesto, 'dato-puesto') +
+      datoVotante('Mesa', p.mesa, 'dato-mesa') +
+      '</dl>' +
+      '<div class="acciones-persona">' + botonWhatsApp(p) + botonEditar(p) + '</div></li>';
+  }
+
+  /** En computador (menú lateral) los votantes se ven en tabla. */
+  function tablaVotantes(items) {
+    var conLider = items.length && items[0].lider !== undefined && !estado.liderVotantes;
+    var falta = '<span class="falta">Falta</span>';
+    var filas = items.map(function (p) {
+      estado.itemsPersonas[p.id] = p;
+      return '<tr><td class="col-nombre" title="' + esc(p.nombre_completo) + '"><strong>' + esc(p.nombre_completo) + '</strong></td>' +
+        '<td>' + esc(formatoCedula(p.cedula)) + '</td><td>' + esc(formatoTelefono(p.telefono)) + '</td>' +
+        '<td class="col-texto" title="' + esc(p.zona) + '">' + esc(p.zona) + '</td>' +
+        '<td class="col-texto col-puesto" title="' + esc(p.puesto) + '">' + (p.puesto ? esc(p.puesto) : falta) + '</td>' +
+        '<td class="num">' + (p.mesa ? esc(p.mesa) : falta) + '</td>' +
+        (conLider ? '<td class="col-texto" title="' + esc(p.lider) + '">' + esc(p.lider ? nombreCorto(p.lider) : 'Sin asignar') + '</td>' : '') +
+        '<td class="col-acciones">' + botonWhatsApp(p, true) + botonEditar(p, true) + '</td></tr>';
+    }).join('');
+    return '<div class="tarjeta tabla-desplazable"><table class="tabla tabla-fija' + (conLider ? ' con-lider' : '') + '"><thead><tr>' +
+      '<th>Nombre</th><th>Cédula</th><th>Teléfono</th><th>Barrio</th><th>Puesto de votación</th><th class="num">Mesa</th>' +
+      (conLider ? '<th>Líder</th>' : '') + '<th><span class="oculto-visual">Acciones</span></th></tr></thead><tbody>' + filas + '</tbody></table></div>';
+  }
+
+  /** Los tres cuadros de Votantes: cantidades que también filtran la lista. */
+  function pintarCuadros(conteos) {
+    $$('#per-cuadros [data-votacion]').forEach(function (b) {
+      var clave = b.getAttribute('data-votacion');
+      b.querySelector('b').textContent = formatoNumero(conteos ? conteos[clave] : 0);
+      var activo = estado.votacion === clave;
+      b.classList.toggle('activo', activo);
+      b.setAttribute('aria-pressed', activo ? 'true' : 'false');
+    });
+    $('#per-ver-todos').hidden = !estado.votacion;
+  }
+
+  function elegirVotacion(clave) {
+    estado.votacion = estado.votacion === clave ? '' : clave;
+    cargarPersonas(1);
   }
 
   // ---------- WhatsApp y edición de personas ----------
@@ -1089,33 +1214,128 @@
     if (navigator.onLine) api('registrarContacto', { id: id, medio: 'whatsapp' });
   }
 
+  /** Copia un texto. En páginas sin https (pruebas) usa el método viejo. */
+  async function copiarAlPortapapeles(texto) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(texto);
+        return true;
+      }
+    } catch (e) { /* se intenta el método viejo */ }
+    var area = document.createElement('textarea');
+    area.value = texto;
+    area.setAttribute('readonly', '');
+    area.className = 'oculto-visual';
+    document.body.appendChild(area);
+    area.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    area.remove();
+    return ok;
+  }
+
+  // ---------- Puestos de votación ----------
+
+  /** Minúsculas y sin tildes, para buscar "san mar" y encontrar "San Martín". */
+  function normalizar(texto) {
+    return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+
+  async function obtenerPuestos() {
+    if (estado.puestos) return estado.puestos;
+    try { estado.puestos = JSON.parse(localStorage.getItem(CLAVE_PUESTOS) || 'null'); } catch (e) { estado.puestos = null; }
+    var r = await api('puestos', {});
+    if (r.ok) {
+      estado.puestos = r.datos;
+      try { localStorage.setItem(CLAVE_PUESTOS, JSON.stringify(r.datos)); } catch (e) { /* sin espacio */ }
+    }
+    return estado.puestos;
+  }
+
+  function nombrePuesto(id) {
+    var p = (estado.puestos || []).filter(function (x) { return x.id_puesto === id; })[0];
+    return p ? p.nombre : '';
+  }
+
+  function resaltar(nombre, consulta) {
+    if (!consulta) return esc(nombre);
+    var i = normalizar(nombre).indexOf(consulta);
+    // normalizar() no cambia la longitud de un nombre sin espacios dobles, así que el índice sirve.
+    if (i < 0 || normalizar(nombre).length !== nombre.length) return esc(nombre);
+    return esc(nombre.slice(0, i)) + '<mark>' + esc(nombre.slice(i, i + consulta.length)) + '</mark>' + esc(nombre.slice(i + consulta.length));
+  }
+
+  function mostrarResultadosPuesto() {
+    var entrada = $('#ep-puesto');
+    var consulta = normalizar(entrada.value);
+    var lista = $('#ep-puestos');
+    var puestos = estado.puestos || [];
+    var palabras = consulta ? consulta.split(' ') : [];
+    var hallados = puestos.filter(function (p) {
+      var n = normalizar(p.nombre);
+      return palabras.every(function (w) { return n.indexOf(w) >= 0; });
+    });
+    lista.innerHTML = hallados.length
+      ? hallados.map(function (p) {
+        return '<li role="option" data-puesto="' + esc(p.id_puesto) + '" tabindex="-1">' + resaltar(p.nombre, palabras.length === 1 ? consulta : '') + '</li>';
+      }).join('')
+      : '<li class="sin-resultados">No hay puestos con ese nombre.</li>';
+    lista.hidden = false;
+    entrada.setAttribute('aria-expanded', 'true');
+  }
+
+  function cerrarResultadosPuesto() {
+    $('#ep-puestos').hidden = true;
+    $('#ep-puesto').setAttribute('aria-expanded', 'false');
+  }
+
+  function elegirPuesto(id) {
+    $('#ep-id-puesto').value = id;
+    $('#ep-puesto').value = nombrePuesto(id);
+    errorEdicion('id_puesto', '');
+    cerrarResultadosPuesto();
+    $('#ep-mesa').focus();
+  }
+
   function errorEdicion(campo, mensaje) {
     var p = $('[data-error-ep="' + campo + '"]');
     if (p) p.textContent = mensaje || '';
   }
 
-  async function abrirEdicionPersona(id) {
+  async function abrirEdicionPersona(id, foco) {
     var p = estado.itemsPersonas[id];
     if (!p) return;
     var f = $('#form-persona');
     f.reset();
     $$('[data-error-ep]').forEach(function (x) { x.textContent = ''; });
     $('#ep-error').hidden = true;
+    cerrarResultadosPuesto();
     var zonas = await obtenerZonas();
     if (!zonas) { toast('Sin señal: no se pueden editar los datos ahora.'); return; }
+    await obtenerPuestos();
     $('#ep-zona').innerHTML = opcionesZonas(zonas, 'Seleccione el barrio');
     f.cedula.value = p.cedula;
     f.nombre_completo.value = p.nombre_completo;
     f.telefono.value = p.telefono;
     f.id_zona.value = zonaPorId(p.id_zona) ? p.id_zona : '';
     f.barrio_otro.value = p.barrio_otro || '';
+    $('#ep-id-puesto').value = p.id_puesto || '';
+    $('#ep-puesto').value = p.id_puesto ? (nombrePuesto(p.id_puesto) || p.puesto || '') : '';
+    $('#ep-mesa').value = p.mesa || '';
+    $('#ep-consulta-texto').textContent = 'Al tocar, se copia la cédula ' + formatoCedula(p.cedula) + ' para pegarla en la Registraduría.';
     var esAdmin = rol() === 'ADMIN';
     f.cedula.readOnly = !esAdmin;
     $('#ep-cedula-ayuda').hidden = esAdmin;
     alCambiarZonaEdicion();
-    $('#ep-titulo').textContent = 'Editar persona';
+    $('#ep-titulo').textContent = 'Editar votante';
     $('#form-persona').dataset.id = id;
     $('#dlg-persona').showModal();
+    // "Completar puesto" o "Completar mesa" llevan directo al campo que falta.
+    var campoFoco = foco === 'puesto' ? $('#ep-puesto') : (foco === 'mesa' ? $('#ep-mesa') : null);
+    if (campoFoco) {
+      campoFoco.focus();
+      campoFoco.scrollIntoView({ block: 'center' });
+    }
   }
 
   function alCambiarZonaEdicion() {
@@ -1134,7 +1354,9 @@
       nombre_completo: f.nombre_completo.value.trim().replace(/\s+/g, ' '),
       telefono: soloDigitos(f.telefono.value),
       id_zona: f.id_zona.value,
-      barrio_otro: zona && zona.tipo === 'otro' ? f.barrio_otro.value.trim() : ''
+      barrio_otro: zona && zona.tipo === 'otro' ? f.barrio_otro.value.trim() : '',
+      id_puesto: $('#ep-puesto').value.trim() ? $('#ep-id-puesto').value : '',
+      mesa: soloDigitos($('#ep-mesa').value)
     };
     $$('[data-error-ep]').forEach(function (x) { x.textContent = ''; });
     $('#ep-error').hidden = true;
@@ -1144,6 +1366,9 @@
     if (d.telefono.length === 12 && d.telefono.indexOf('57') === 0) d.telefono = d.telefono.slice(2);
     if (!/^3\d{9}$/.test(d.telefono)) errores.telefono = 'El teléfono debe tener 10 dígitos y empezar por 3.';
     if (!d.id_zona) errores.id_zona = 'Seleccione el barrio.';
+    if ($('#ep-puesto').value.trim() && !d.id_puesto) errores.id_puesto = 'Seleccione un puesto de la lista.';
+    if (d.mesa && (Number(d.mesa) < 1 || Number(d.mesa) > 999)) errores.mesa = 'La mesa debe ser un número entre 1 y 999.';
+    else if (d.mesa && !d.id_puesto && !errores.id_puesto) errores.mesa = 'Seleccione primero el puesto de votación.';
     if (Object.keys(errores).length) {
       Object.keys(errores).forEach(function (k) { errorEdicion(k, errores[k]); });
       return;
@@ -1193,17 +1418,19 @@
       return;
     }
     $('#dlg-meta').close();
-    toast('Meta guardada: ' + formatoNumero(r.datos.meta) + ' personas');
+    toast('Meta guardada: ' + formatoNumero(r.datos.meta) + ' votantes');
     cargarInicio();
   }
 
   var consultaPersonas = 0;
   async function cargarPersonas(pagina) {
     var lista = $('#per-lista');
+    var tabla = $('#per-tabla');
     var id = ++consultaPersonas;
     $('#per-conteo').textContent = 'Cargando…';
     var datos = filtrosPersonas();
     datos.pagina = pagina || 1;
+    pintarCuadros(estado.ultimosConteos);
     var r = await api('listarPersonas', datos);
     if (id !== consultaPersonas) return; // Llegó una consulta más reciente.
     if (!r.ok) {
@@ -1212,34 +1439,109 @@
         ? 'Sin señal. La lista completa se ve cuando haya señal. Sus registros sin enviar aparecen arriba.'
         : r.error.mensaje;
       lista.innerHTML = '<li class="aviso">' + esc(mensaje) + '</li>';
+      lista.hidden = false;
+      tabla.hidden = true;
+      $('#per-cuadros').hidden = true;
       $('#per-paginacion').hidden = true;
       return;
     }
     var d = r.datos;
     estado.personas = { pagina: d.pagina, paginas: d.paginas };
-    $('#per-conteo').textContent = d.total === 1 ? '1 persona' : formatoNumero(d.total) + ' personas';
-    lista.innerHTML = d.items.length
-      ? d.items.map(itemPersona).join('')
-      : '<li class="aviso">No hay personas que coincidan con la búsqueda.</li>';
+    estado.ultimosConteos = d.conteos;
+    $('#per-cuadros').hidden = !d.conteos || !d.conteos.total;
+    pintarCuadros(d.conteos);
+    var base = d.conteos ? d.conteos.total : d.total;
+    var texto = base === 1 ? '1 votante' : formatoNumero(base) + ' votantes';
+    if (estado.votacion) texto = formatoNumero(d.total) + ' de ' + texto + ' ' + TEXTOS_VOTACION[estado.votacion];
+    else if (base) texto += ' · toque un cuadro para filtrar';
+    $('#per-conteo').textContent = texto;
+    estado.itemsPersonas = {};
+    var vacio = estado.votacion ? 'No hay votantes en este grupo.' : 'No hay votantes que coincidan con la búsqueda.';
+    if (esAncho() && d.items.length) {
+      tabla.innerHTML = tablaVotantes(d.items);
+      tabla.hidden = false;
+      lista.innerHTML = '';
+      lista.hidden = true;
+    } else {
+      lista.innerHTML = d.items.length ? d.items.map(itemPersona).join('') : '<li class="aviso">' + esc(vacio) + '</li>';
+      lista.hidden = false;
+      tabla.innerHTML = '';
+      tabla.hidden = true;
+    }
     $('#per-paginacion').hidden = d.paginas <= 1;
     $('#per-pagina').textContent = 'Página ' + d.pagina + ' de ' + d.paginas;
     $('#per-anterior').disabled = d.pagina <= 1;
     $('#per-siguiente').disabled = d.pagina >= d.paginas;
   }
 
+  /** Líderes y coordinadores para los filtros de Votantes (administrador y coordinadores). */
+  async function cargarFiltrosLideres() {
+    if (!esRolGestion() || estado.lideresFiltro) return;
+    var r = await api('lideresVotacion', {});
+    if (!r.ok) return;
+    estado.lideresFiltro = r.datos;
+    var orden = function (a, b) { return a.nombre.localeCompare(b.nombre, 'es', { numeric: true }); };
+    var lideres = r.datos.lideres.slice().sort(orden);
+    var actualL = $('#per-lider').value;
+    $('#per-lider').innerHTML = '<option value="">Líderes</option>' + lideres.map(function (l) {
+      return '<option value="' + esc(l.id) + '">' + esc(nombreCorto(l.nombre)) + (l.rol === 'COORDINADOR' ? ' (coordinador)' : '') + '</option>';
+    }).join('');
+    $('#per-lider').value = actualL;
+    if (rol() === 'ADMIN') {
+      var actualC = $('#per-coordinador').value;
+      $('#per-coordinador').innerHTML = '<option value="">Coordinadores</option>' + r.datos.coordinadores.map(function (c) {
+        return '<option value="' + esc(c.id) + '">' + esc(nombreCorto(c.nombre)) + '</option>';
+      }).join('');
+      $('#per-coordinador').value = actualC;
+    }
+  }
+
+  /** Cabecera del líder elegido en Líderes, o el título normal de Votantes. */
+  function pintarCabeceraVotantes() {
+    var l = estado.liderVotantes;
+    $('#per-lider-cabecera').hidden = !l;
+    $('#per-titulo').hidden = !!l;
+    $('#per-titulo').textContent = rol() === 'LIDER' ? 'Mis votantes' : 'Votantes';
+    $('#per-campo-lider').hidden = !esRolGestion() || !!l;
+    $('#per-campo-coordinador').hidden = rol() !== 'ADMIN' || !!l;
+    if (!l) return;
+    $('#per-volver').textContent = rol() === 'COORDINADOR' ? '‹ Mis líderes' : '‹ Líderes';
+    $('#per-lider-nombre').textContent = l.nombre;
+    var datos = [];
+    if (l.cedula) datos.push('C.C. ' + formatoCedula(l.cedula));
+    if (l.telefono) datos.push(formatoTelefono(l.telefono));
+    if (l.rol === 'COORDINADOR') datos.push('Coordinador');
+    else if (rol() === 'ADMIN' && l.coordinador) datos.push('Coord. ' + nombreCorto(l.coordinador));
+    $('#per-lider-datos').textContent = datos.join(' · ');
+    var wa = $('#per-lider-whatsapp');
+    wa.hidden = !l.telefono;
+    if (l.telefono) wa.href = enlaceWhatsApp(l.telefono);
+  }
+
+  /** Desde Líderes: muestra los votantes de un líder. */
+  function abrirVotantesDeLider(lider) {
+    estado.liderVotantes = lider;
+    estado.votacion = '';
+    estado.ultimosConteos = null;
+    $('#per-buscar').value = '';
+    irA('personas');
+  }
+
   async function prepararPersonas() {
     actualizarPendientes();
+    pintarCabeceraVotantes();
     var select = $('#per-zona');
     if (!select.dataset.cargado) {
       var zonas = await obtenerZonas();
       if (zonas) {
         var actual = select.value;
-        select.innerHTML = opcionesZonas(zonas, 'Todos los barrios');
+        select.innerHTML = opcionesZonas(zonas, 'Barrios');
         select.value = actual;
         select.dataset.cargado = '1';
       }
     }
     cargarPersonas(1);
+    cargarFiltrosLideres();
   }
 
   // =====================================================================
@@ -1371,12 +1673,12 @@
       if (pendientes.length) partes.push(textoCantidad(pendientes.length, 'registro sin enviar', 'registros sin enviar'));
       if (rechazados.length) partes.push(textoCantidad(rechazados.length, 'rechazado', 'rechazados'));
       var detalle = rechazados.length
-        ? 'Revise los rechazados en Personas: puede corregirlos o descartarlos.'
+        ? 'Revise los rechazados en Votantes: puede corregirlos o descartarlos.'
         : (navigator.onLine ? 'Se están enviando.' : 'Se enviarán solos cuando vuelva la señal.');
       bloque.innerHTML = '<p class="aviso-titulo">' + esc(partes.join(' · ')) + '</p><p>' + esc(detalle) + '</p>' +
         '<div class="acciones-usuario">' +
         (pendientes.length ? '<button type="button" class="boton boton-primario boton-chico" data-cola="enviar">Enviar ahora</button>' : '') +
-        '<a href="#personas" class="boton boton-secundario boton-chico">Ver en Personas</a></div>';
+        '<a href="#personas" class="boton boton-secundario boton-chico">Ver en Votantes</a></div>';
       bloque.hidden = false;
     }
 
@@ -1438,7 +1740,7 @@
     await actualizarPendientes();
     var mensajes = [];
     if (enviados) mensajes.push(textoCantidad(enviados, 'registro enviado', 'registros enviados'));
-    if (rechazados) mensajes.push(textoCantidad(rechazados, 'rechazado: revíselo en Personas', 'rechazados: revíselos en Personas'));
+    if (rechazados) mensajes.push(textoCantidad(rechazados, 'rechazado: revíselo en Votantes', 'rechazados: revíselos en Votantes'));
     if (mensajes.length) toast(mensajes.join(' · '));
     else if (manual && detenido) toast('No se pudo enviar ahora. Se intentará de nuevo en un momento.');
     if (enviados && !$('#p-inicio').hidden) cargarInicio();
@@ -1580,14 +1882,75 @@
     $('#form-meta').addEventListener('submit', guardarMeta);
     $('#meta-cancelar').addEventListener('click', function () { $('#dlg-meta').close(); });
     $('#meta-valor').addEventListener('input', function (e) { e.target.value = soloDigitos(e.target.value); });
-    $('#per-lista').addEventListener('click', function (e) {
-      var wa = e.target.closest('[data-whatsapp]');
-      if (wa) { registrarContactoPersona(wa.getAttribute('data-whatsapp')); return; }
-      var ed = e.target.closest('[data-editar-persona]');
-      if (ed) abrirEdicionPersona(ed.getAttribute('data-editar-persona'));
+    ['#per-lista', '#per-tabla'].forEach(function (sel) {
+      $(sel).addEventListener('click', function (e) {
+        var wa = e.target.closest('[data-whatsapp]');
+        if (wa) { registrarContactoPersona(wa.getAttribute('data-whatsapp')); return; }
+        var ed = e.target.closest('[data-editar-persona]');
+        if (ed) abrirEdicionPersona(ed.getAttribute('data-editar-persona'), ed.getAttribute('data-foco'));
+      });
+    });
+    $('#per-cuadros').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-votacion]');
+      if (b) elegirVotacion(b.getAttribute('data-votacion'));
+    });
+    $('#per-ver-todos').addEventListener('click', function () { estado.votacion = ''; cargarPersonas(1); });
+    $('#per-volver').addEventListener('click', function () { estado.liderVotantes = null; irA('lideres'); });
+    $('#per-lider').addEventListener('change', function () { cargarPersonas(1); });
+    $('#per-coordinador').addEventListener('change', function () { cargarPersonas(1); });
+    // Al entrar a Votantes desde el menú se ven todos (no solo los del último líder elegido).
+    $('#navegacion').addEventListener('click', function (e) {
+      if (e.target.closest('[data-nav="personas"]')) { estado.liderVotantes = null; estado.votacion = ''; }
     });
     $('#inicio-tablero').addEventListener('click', function (e) {
       if (e.target.closest('[data-cambiar-meta]')) abrirMeta();
+      if (e.target.closest('[data-ir-votantes]')) { estado.liderVotantes = null; estado.votacion = ''; }
+    });
+    // Puesto de votación: buscador con la lista de la Registraduría de Turbo.
+    $('#ep-puesto').addEventListener('input', function () {
+      $('#ep-id-puesto').value = '';
+      errorEdicion('id_puesto', '');
+      mostrarResultadosPuesto();
+    });
+    $('#ep-puesto').addEventListener('focus', function () { if (!$('#ep-id-puesto').value) mostrarResultadosPuesto(); });
+    $('#ep-puesto').addEventListener('keydown', function (e) {
+      var opciones = $$('#ep-puestos [data-puesto]');
+      if (e.key === 'Enter' && !$('#ep-puestos').hidden && opciones.length) {
+        e.preventDefault();
+        elegirPuesto(opciones[0].getAttribute('data-puesto'));
+      } else if (e.key === 'ArrowDown' && opciones.length) {
+        e.preventDefault();
+        opciones[0].focus();
+      } else if (e.key === 'Escape' && !$('#ep-puestos').hidden) {
+        e.preventDefault();
+        e.stopPropagation();
+        cerrarResultadosPuesto();
+      }
+    });
+    $('#ep-puestos').addEventListener('mousedown', function (e) { e.preventDefault(); }); // No pierde el foco antes del clic.
+    $('#ep-puestos').addEventListener('click', function (e) {
+      var li = e.target.closest('[data-puesto]');
+      if (li) elegirPuesto(li.getAttribute('data-puesto'));
+    });
+    $('#ep-puestos').addEventListener('keydown', function (e) {
+      var li = e.target.closest('[data-puesto]');
+      if (!li) return;
+      if (e.key === 'Enter') { e.preventDefault(); elegirPuesto(li.getAttribute('data-puesto')); }
+      else if (e.key === 'ArrowDown' && li.nextElementSibling) { e.preventDefault(); li.nextElementSibling.focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); (li.previousElementSibling || $('#ep-puesto')).focus(); }
+    });
+    $('#ep-puesto').addEventListener('blur', function () {
+      setTimeout(function () { if (!$('#ep-puestos').contains(document.activeElement)) cerrarResultadosPuesto(); }, 150);
+    });
+    $('#ep-mesa').addEventListener('input', function (e) { e.target.value = soloDigitos(e.target.value).slice(0, 3); errorEdicion('mesa', ''); });
+    // Consultar en la Registraduría: copia la cédula (la página no la recibe en el enlace) y abre la consulta.
+    $('#ep-consultar').href = URL_CONSULTA_PUESTO;
+    $('#ep-consultar').addEventListener('click', function () {
+      var cedula = soloDigitos($('#ep-cedula').value);
+      if (!cedula) return;
+      copiarAlPortapapeles(cedula).then(function (ok) {
+        toast(ok ? 'Cédula ' + cedula + ' copiada. Péguela en la Registraduría.' : 'Escriba la cédula ' + cedula + ' en la Registraduría.');
+      });
     });
     $('#reg-autoriza').addEventListener('change', function () { errorCampo('autoriza_datos', ''); });
 
@@ -1696,6 +2059,11 @@
     mostrarError: mostrarError,
     confirmar: confirmar,
     NOMBRES_ROL: NOMBRES_ROL,
+    barraVotacion: barraVotacion,
+    aplicarAnchos: aplicarAnchos,
+    normalizar: normalizar,
+    enlaceWhatsApp: enlaceWhatsApp,
+    abrirVotantesDeLider: abrirVotantesDeLider,
     /** Registra una pantalla: fn se llama cada vez que se muestra. */
     registrarPantalla: function (nombre, fn) { pantallasExtra[nombre] = fn; },
     alIniciar: function (fn) { alIniciar.push(fn); },

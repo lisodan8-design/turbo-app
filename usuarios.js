@@ -176,7 +176,7 @@
     var lista = await obtenerCoordinadores(true);
     var dlg = $('#dlg-mover');
     $('#mover-texto').textContent = u.nombre + (u.coordinador ? ' está con ' + u.coordinador + '.' : ' no tiene coordinador.') +
-      ' Sus personas se mueven con él.';
+      ' Sus votantes se mueven con él.';
     $('#mover-coordinador').innerHTML = opcionesCoordinadores(lista, '', u.coordinador_id);
     A.mostrarError('#mover-error', '');
     $('#mover-cancelar').onclick = function () { dlg.close(); };
@@ -220,7 +220,7 @@
     var activar = accion === 'reactivar';
     var texto = activar
       ? u.nombre + ' podrá volver a ingresar a la plataforma.'
-      : u.nombre + ' no podrá ingresar y su sesión se cierra de inmediato. Sus personas registradas se conservan.' +
+      : u.nombre + ' no podrá ingresar y su sesión se cierra de inmediato. Sus votantes registrados se conservan.' +
         (u.rol === 'COORDINADOR' ? ' Sus líderes siguen activos; puede moverlos a otro coordinador.' : '');
     var confirmado = await confirmar(activar ? 'Reactivar usuario' : 'Desactivar usuario', texto, activar ? 'Reactivar' : 'Desactivar');
     if (!confirmado) return;

@@ -98,7 +98,7 @@
         <div id="inicio-avisos"></div>
         <div class="aviso" id="inicio-pendientes" hidden></div>
         <div class="aviso" id="inicio-instalar" hidden></div>
-        <a href="#registrar" class="boton boton-primario boton-bloque boton-registrar">Registrar persona</a>
+        <a href="#registrar" class="boton boton-primario boton-bloque boton-registrar">Registrar votante</a>
         <div id="inicio-rankings"></div>
         <p class="actualizacion">
           <span id="inicio-actualizado"></span>
@@ -123,7 +123,7 @@
 
       <!-- REGISTRAR -->
       <section class="pantalla" id="p-registrar" hidden>
-        <h1>Registrar persona</h1>
+        <h1>Registrar votante</h1>
         <div class="aviso" id="reg-correccion" role="status" hidden>
           <p class="aviso-titulo">Está corrigiendo un registro rechazado</p>
           <p id="reg-correccion-texto"></p>
@@ -166,54 +166,104 @@
 
           <label class="casilla casilla-autorizacion">
             <input type="checkbox" id="reg-autoriza" name="autoriza_datos" required>
-            <span>La persona autoriza el tratamiento de sus datos personales, incluido el contacto por WhatsApp y llamadas, según el <button type="button" class="enlace" data-abrir-privacidad>aviso de privacidad</button>.</span>
+            <span>El votante autoriza el tratamiento de sus datos personales, incluido el contacto por WhatsApp y llamadas, según el <button type="button" class="enlace" data-abrir-privacidad>aviso de privacidad</button>.</span>
           </label>
           <p class="error-campo" data-error="autoriza_datos"></p>
 
           <p class="error-formulario" id="reg-error" role="alert" hidden></p>
-          <button type="submit" class="boton boton-primario boton-bloque" id="btn-registrar">Registrar persona</button>
+          <button type="submit" class="boton boton-primario boton-bloque" id="btn-registrar">Registrar votante</button>
+          <p class="ayuda nota-registro">El puesto de votación y la mesa se completan después, con Editar.</p>
         </form>
       </section>
 
       <!-- MAPA (Fase 3) -->
       <section class="pantalla" id="p-mapa" hidden>
         <h1>Mapa</h1>
-        <p class="suave mapa-intro">Personas registradas por barrio. No se muestran personas ni ubicaciones.</p>
+        <p class="suave mapa-intro">Votantes registrados por barrio. No se muestran personas ni ubicaciones.</p>
         <div id="mapa-aviso" aria-live="polite"></div>
         <div class="mapa-caja"><div id="mapa" role="region" aria-label="Mapa de barrios de Turbo"></div></div>
         <div class="leyenda" id="mapa-leyenda"></div>
         <div id="mapa-lista"></div>
       </section>
 
-      <!-- PERSONAS -->
+      <!-- VOTANTES (la ruta sigue siendo #personas) -->
       <section class="pantalla" id="p-personas" hidden>
-        <h1>Personas</h1>
+        <div id="per-lider-cabecera" hidden>
+          <button type="button" class="boton-texto volver" id="per-volver">‹ Líderes</button>
+          <div class="cabecera-lider">
+            <div>
+              <h1 id="per-lider-nombre"></h1>
+              <p class="suave dato-lider" id="per-lider-datos"></p>
+            </div>
+            <a class="boton boton-secundario boton-mini" id="per-lider-whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp al líder</a>
+          </div>
+        </div>
+        <h1 id="per-titulo">Mis votantes</h1>
         <div id="per-pendientes" aria-live="polite"></div>
         <div class="filtros">
           <label class="oculto-visual" for="per-buscar">Buscar por nombre o cédula</label>
           <input id="per-buscar" type="search" placeholder="Buscar por nombre o cédula" autocomplete="off" maxlength="60">
           <div class="fila-campos">
-            <div class="campo">
-              <label class="oculto-visual" for="per-zona">Barrio</label>
-              <select id="per-zona"><option value="">Todos los barrios</option></select>
+            <div class="campo" id="per-campo-coordinador" hidden>
+              <label class="oculto-visual" for="per-coordinador">Coordinador</label>
+              <select id="per-coordinador"><option value="">Coordinadores</option></select>
+            </div>
+            <div class="campo" id="per-campo-lider" hidden>
+              <label class="oculto-visual" for="per-lider">Líder</label>
+              <select id="per-lider"><option value="">Líderes</option></select>
             </div>
             <div class="campo">
-              <label class="oculto-visual" for="per-filtro">Filtro</label>
+              <label class="oculto-visual" for="per-zona">Barrio</label>
+              <select id="per-zona"><option value="">Barrios</option></select>
+            </div>
+            <div class="campo">
+              <label class="oculto-visual" for="per-filtro">Contacto</label>
               <select id="per-filtro">
-                <option value="">Todas</option>
+                <option value="">Contacto: todos</option>
                 <option value="sin_contacto_30">Sin contacto hace más de 30 días</option>
                 <option value="sin_verificar">Sin verificar</option>
               </select>
             </div>
           </div>
         </div>
-        <p class="conteo" id="per-conteo" aria-live="polite"></p>
+        <div class="linea-votacion">
+          <p class="conteo" id="per-conteo" aria-live="polite"></p>
+          <button type="button" class="boton-texto" id="per-ver-todos" hidden>Ver todos</button>
+        </div>
+        <div class="cuadros-votacion" id="per-cuadros" role="group" aria-label="Filtrar por datos de votación">
+          <button type="button" data-votacion="completos"><b>0</b><span>Completos</span></button>
+          <button type="button" data-votacion="falta_mesa"><b>0</b><span>Falta la mesa</span></button>
+          <button type="button" data-votacion="falta_puesto" class="cuadro-punteado"><b>0</b><span>Falta el puesto</span></button>
+        </div>
         <ul class="lista-personas" id="per-lista"></ul>
+        <div class="tabla-votantes" id="per-tabla" hidden></div>
         <nav class="paginacion" id="per-paginacion" aria-label="Paginación" hidden>
           <button type="button" class="boton boton-secundario" id="per-anterior">Anterior</button>
           <span id="per-pagina"></span>
           <button type="button" class="boton boton-secundario" id="per-siguiente">Siguiente</button>
         </nav>
+      </section>
+
+      <!-- LÍDERES (administrador y coordinadores) -->
+      <section class="pantalla" id="p-lideres" hidden>
+        <h1 id="lid-titulo">Líderes</h1>
+        <div class="filtros">
+          <label class="oculto-visual" for="lid-buscar">Buscar líder</label>
+          <input id="lid-buscar" type="search" placeholder="Buscar líder" autocomplete="off" maxlength="60">
+          <div class="fila-campos" id="lid-fila-coordinador" hidden>
+            <div class="campo">
+              <label class="oculto-visual" for="lid-coordinador">Coordinador</label>
+              <select id="lid-coordinador"><option value="">Coordinadores</option></select>
+            </div>
+          </div>
+        </div>
+        <div class="pastillas" id="lid-orden" role="group" aria-label="Ordenar líderes">
+          <button type="button" data-orden="votantes" aria-pressed="true">Más votantes</button>
+          <button type="button" data-orden="faltantes" aria-pressed="false">Más faltantes</button>
+          <button type="button" data-orden="nombre" aria-pressed="false">A a Z</button>
+        </div>
+        <div id="lid-resumen"></div>
+        <div id="lid-lista" aria-live="polite"></div>
       </section>
 
       <!-- CAMBIAR CLAVE -->
@@ -329,7 +379,11 @@
       </a>
       <a href="#personas" data-nav="personas">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c1.8.8 3 2.6 3.5 5.2"/></svg>
-        <span>Personas</span>
+        <span>Votantes</span>
+      </a>
+      <a href="#lideres" data-nav="lideres" data-solo-gestion hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/></svg>
+        <span>Líderes</span>
       </a>
       <a href="#usuarios" data-nav="usuarios" class="solo-ancho" data-solo-gestion hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/><path d="M19 3v4M17 5h4"/></svg>
@@ -417,7 +471,7 @@
         <h2 id="meta-titulo">Meta general</h2>
         <p class="suave">Total de personas que la campaña espera registrar. Solo la ve el administrador.</p>
         <div class="campo">
-          <label for="meta-valor">Meta de personas</label>
+          <label for="meta-valor">Meta de votantes</label>
           <input id="meta-valor" name="meta" type="text" inputmode="numeric" maxlength="9" required>
           <p class="error-campo" data-error-meta></p>
         </div>
@@ -433,7 +487,7 @@
   <dialog id="dlg-persona" class="dialogo" aria-labelledby="ep-titulo">
     <form id="form-persona" novalidate autocomplete="off">
       <div class="dialogo-contenido">
-        <h2 id="ep-titulo">Editar persona</h2>
+        <h2 id="ep-titulo">Editar votante</h2>
         <div class="campo">
           <label for="ep-cedula">Cédula</label>
           <input id="ep-cedula" name="cedula" type="text" inputmode="numeric" maxlength="16">
@@ -460,6 +514,24 @@
           <input id="ep-barrio-otro" name="barrio_otro" type="text" maxlength="60" autocapitalize="words">
           <p class="error-campo" data-error-ep="barrio_otro"></p>
         </div>
+        <div class="campo campo-puesto">
+          <label for="ep-puesto">Puesto de votación</label>
+          <input id="ep-puesto" type="search" placeholder="Buscar puesto" autocomplete="off" maxlength="80"
+            role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ep-puestos">
+          <input type="hidden" name="id_puesto" id="ep-id-puesto">
+          <ul class="resultados-puesto" id="ep-puestos" role="listbox" aria-label="Puestos de votación" hidden></ul>
+          <p class="error-campo" data-error-ep="id_puesto"></p>
+        </div>
+        <div class="consulta-puesto">
+          <p><strong>¿No sabe dónde vota?</strong><span id="ep-consulta-texto">Al tocar, se copia la cédula para pegarla en la Registraduría.</span></p>
+          <a class="boton boton-secundario boton-mini" id="ep-consultar" target="_blank" rel="noopener noreferrer">Consultar
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>
+        </div>
+        <div class="campo campo-mesa">
+          <label for="ep-mesa">Mesa</label>
+          <input id="ep-mesa" name="mesa" type="text" inputmode="numeric" maxlength="3" placeholder="Ej: 7">
+          <p class="error-campo" data-error-ep="mesa"></p>
+        </div>
         <p class="ayuda">El cambio queda guardado en la actividad, con quién lo hizo y cuándo.</p>
         <p class="error-formulario" id="ep-error" role="alert" hidden></p>
       </div>
@@ -479,5 +551,6 @@
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="mapa.js"></script>
   <script src="usuarios.js"></script>
+  <script src="lideres.js"></script>
 </body>
 </html>
